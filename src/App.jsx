@@ -1,646 +1,671 @@
-import React, { useEffect, useState, useMemo } from 'react'
-import { supabase } from './supabaseClient'
+import React, { useEffect, useMemo, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+import {
+  LayoutDashboard,
+  Users,
+  PhoneCall,
+  CalendarCheck,
+  Award,
+  History,
+  LogOut,
+  Search,
+  Download,
+  Menu,
+  X,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip as RechartsTooltip,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+} from 'recharts';
 
-const S = {
-  page: { fontFamily: 'system-ui, -apple-system, sans-serif', background: '#f1f5f9', minHeight: '100vh', color: '#0f172a' },
-  header: { background: '#0f172a', color: '#fff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  nav: { background: '#fff', borderBottom: '1px solid #e2e8f0', padding: '0 24px', display: 'flex', gap: 8, overflowX: 'auto' },
-  tab: (active) => ({ padding: '12px 16px', border: 'none', borderBottom: active ? '3px solid #2563eb' : '3px solid transparent', background: 'none', color: active ? '#2563eb' : '#475569', fontWeight: active ? 700 : 500, cursor: 'pointer', whiteSpace: 'nowrap' }),
-  main: { padding: '24px', maxWidth: 1400, margin: '0 auto' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 },
-  card: { background: '#fff', borderRadius: 10, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', border: '1px solid #e2e8f0' },
-  kpiLabel: { fontSize: 13, color: '#64748b', fontWeight: 600, marginBottom: 6 },
-  kpiVal: { fontSize: 28, fontWeight: 800, color: '#0f172a' },
-  tableWrap: { background: '#fff', borderRadius: 10, overflowX: 'auto', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
-  th: { background: '#f8fafc', padding: '10px 12px', textAlign: 'left', borderBottom: '1px solid #e2e8f0', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' },
-  td: { padding: '10px 12px', borderBottom: '1px solid #f1f5f9' },
-  btn: (bg = '#2563eb', color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 6, padding: '8px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }),
-  input: { padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 },
-  badge: (bg, color) => ({ display: 'inline-block', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 700, background: bg, color }),
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+const CHART_COLORS = ['#2563eb', '#0d9488', '#f59e0b', '#7c3aed', '#ec4899', '#64748b'];
+
+function exportToCSV(rows, filename = 'us_candidates_export.csv') {
+  if (!rows || rows.length === 0) return;
+  const headers = Object.keys(rows[0]);
+  const csvContent = [
+    headers.join(','),
+    ...rows.map((row) =>
+      headers
+        .map((h) => {
+          const val = row[h] ?? '';
+          const escaped = String(val).replace(/"/g, '""');
+          return `"${escaped}"`;
+        })
+        .join(',')
+    ),
+  ].join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 export default function App() {
-  const [session, setSession] = useState(null)
-  const [email, setEmail] = useState('')
-  const [otp, setOtp] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-  const [sendingOtp, setSendingOtp] = useState(false)
-  const [verifyingOtp, setVerifyingOtp] = useState(false)
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState('otp'); // 'otp' | 'password'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authMsg, setAuthMsg] = useState('');
+  const [authErr, setAuthErr] = useState('');
+  const [submittingAuth, setSubmittingAuth] = useState(false);
 
-  const [tab, setTab] = useState('summary')
-  const [msg, setMsg] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [profile, setProfile] = useState(null);
+  const [activeTab, setActiveTab] = useState('summary');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [candidates, setCandidates] = useState([])
-  const [interviews, setInterviews] = useState([])
-  const [offers, setOffers] = useState([])
-  const [history, setHistory] = useState([])
-  const [logs, setLogs] = useState([])
-  const [profiles, setProfiles] = useState([])
+  const [candidates, setCandidates] = useState([]);
+  const [interviews, setInterviews] = useState([]);
+  const [offers, setOffers] = useState([]);
+  const [activityLogs, setActivityLogs] = useState([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState('');
 
-  const [search, setSearch] = useState('')
-  const [teamFilter, setTeamFilter] = useState('All')
-  const [statusFilter, setStatusFilter] = useState('All')
-
-  const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteName, setInviteName] = useState('')
-  const [inviteRole, setInviteRole] = useState('employee')
-  const [inviting, setInviting] = useState(false)
-
-  const [waText, setWaText] = useState('')
-  const [waDate, setWaDate] = useState(new Date().toISOString().slice(0, 10))
-  const [parsedPreview, setParsedPreview] = useState(null)
-
-  const [showOfferForm, setShowOfferForm] = useState(false)
-  const [newOffer, setNewOffer] = useState({ candidate_name: '', company_name: '', role_client: '', offer_date: new Date().toISOString().slice(0, 10), incentive_amount: 0, offer_status: 'Offer Received', remarks: '' })
+  const [searchQuery, setSearchQuery] = useState('');
+  const [teamFilter, setTeamFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
-    return () => listener.subscription.unsubscribe()
-  }, [])
+    supabase.auth.getSession().then(({ data: { session: s } }) => {
+      setSession(s);
+      setAuthLoading(false);
+    });
 
-  async function loadAllData() {
-    setLoading(true)
-    const [cRes, iRes, oRes, hRes, lRes, pRes] = await Promise.all([
-      supabase.from('candidates').select('*').order('s_no', { ascending: true }),
-      supabase.from('interviews').select('*').order('interview_date', { ascending: false }),
-      supabase.from('offers').select('*').order('offer_date', { ascending: false }),
-      supabase.from('inactive_history').select('*').order('changed_at', { ascending: false }),
-      supabase.from('activity_logs').select('*').order('performed_at', { ascending: false }).limit(100),
-      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-    ])
-    if (cRes.error) setMsg(cRes.error.message)
-    else setCandidates(cRes.data || [])
-    if (!iRes.error) setInterviews(iRes.data || [])
-    if (!oRes.error) setOffers(oRes.data || [])
-    if (!hRes.error) setHistory(hRes.data || [])
-    if (!lRes.error) setLogs(lRes.data || [])
-    if (!pRes.error) setProfiles(pRes.data || [])
-    setLoading(false)
-  }
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
-    if (session) loadAllData()
-  }, [session])
+    if (session?.user) {
+      fetchAllData(session.user);
+    }
+  }, [session]);
 
-  const currentProfile = useMemo(() => {
-    if (!session) return null
-    return profiles.find(p => p.id === session.user.id || (p.email && p.email.toLowerCase() === session.user.email.toLowerCase())) || null
-  }, [profiles, session])
+  async function fetchAllData(user) {
+    setDataLoading(true);
+    setDataError('');
+    try {
+      const [profRes, candRes, intRes, offRes, logRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+        supabase.from('candidates').select('*').order('s_no', { ascending: true }),
+        supabase.from('interviews').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('offers').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100),
+      ]);
 
-  const isSuperAdmin = currentProfile?.role === 'super_admin'
-
-  async function handleSendOtp(e) {
-    e.preventDefault()
-    setMsg('')
-    const cleanEmail = email.trim().toLowerCase()
-    if (!cleanEmail) return
-    setSendingOtp(true)
-    const { error } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-      options: {
-        shouldCreateUser: false,
-        emailRedirectTo: 'https://us-candidates-tracker.careerx-us-tracker.workers.dev',
-      },
-    })
-    setSendingOtp(false)
-    if (error) return setMsg(error.message)
-    setOtpSent(true)
-    setMsg(`OTP sent to ${cleanEmail}. Check Inbox or Spam folder.`)
+      if (profRes.data) setProfile(profRes.data);
+      if (candRes.error) throw candRes.error;
+      setCandidates(candRes.data || []);
+      setInterviews(intRes.data || []);
+      setOffers(offRes.data || []);
+      setActivityLogs(logRes.data || []);
+    } catch (err) {
+      setDataError(err.message || 'Data load cheyadam lo error vachindi.');
+    } finally {
+      setDataLoading(false);
+    }
   }
 
-  async function handleVerifyOtp(e) {
-    e.preventDefault()
-    setMsg('')
-    const cleanEmail = email.trim().toLowerCase()
-    const cleanOtp = otp.trim()
-    if (!cleanEmail || !cleanOtp) return
-    setVerifyingOtp(true)
-    const { error } = await supabase.auth.verifyOtp({
-      email: cleanEmail,
-      token: cleanOtp,
-      type: 'email',
-    })
-    setVerifyingOtp(false)
-    if (error) return setMsg(error.message)
-    setOtp('')
-    setOtpSent(false)
+  async function handleOtpLogin(e) {
+    e.preventDefault();
+    setAuthErr('');
+    setAuthMsg('');
+    setSubmittingAuth(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      if (error) throw error;
+      setAuthMsg('Login link / OTP mee email ki pampam. Inbox (or Spam) check cheyandi.');
+    } catch (err) {
+      setAuthErr(err.message);
+    } finally {
+      setSubmittingAuth(false);
+    }
+  }
+
+  async function handlePasswordLogin(e) {
+    e.preventDefault();
+    setAuthErr('');
+    setAuthMsg('');
+    setSubmittingAuth(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) throw error;
+    } catch (err) {
+      setAuthErr(err.message);
+    } finally {
+      setSubmittingAuth(false);
+    }
   }
 
   async function handleLogout() {
-    await supabase.auth.signOut()
-    setCandidates([])
-    setProfiles([])
-    setOtp('')
-    setOtpSent(false)
+    await supabase.auth.signOut();
+    setSession(null);
+    setProfile(null);
+    setCandidates([]);
   }
 
-  async function handleInviteUser(e) {
-    e.preventDefault()
-    if (!inviteEmail) return
-    setInviting(true)
-    const { data, error } = await supabase.functions.invoke('invite-user', {
-      body: { email: inviteEmail.trim().toLowerCase(), full_name: inviteName.trim(), role: inviteRole },
-    })
-    setInviting(false)
-    if (error) return alert('Invite failed: ' + error.message)
-    if (data?.error) return alert('Invite error: ' + data.error)
-    alert(`Invitation & login notification sent to ${inviteEmail}!`)
-    setInviteEmail('')
-    setInviteName('')
-    setInviteRole('employee')
-    loadAllData()
-  }
+  const teams = useMemo(() => {
+    const s = new Set(candidates.map((c) => c.team).filter(Boolean));
+    return ['ALL', ...Array.from(s).sort()];
+  }, [candidates]);
 
-  async function updateUserRole(p, newRole) {
-    const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', p.id)
-    if (error) return alert('Error: ' + error.message)
-    loadAllData()
-  }
-
-  async function toggleUserActive(p) {
-    const { error } = await supabase.from('profiles').update({ is_active: !p.is_active }).eq('id', p.id)
-    if (error) return alert('Error: ' + error.message)
-    loadAllData()
-  }
-
-  async function toggleStatus(c) {
-    const newStatus = c.active_status === 'Active' ? 'Inactive' : 'Active'
-    const reason = prompt(`Reason for marking ${c.candidate_name} as ${newStatus}:`) || ''
-    const { error } = await supabase.from('candidates').update({ active_status: newStatus, reason_remarks: reason, updated_at: new Date().toISOString(), updated_by: session.user.email }).eq('id', c.id)
-    if (error) return alert('Error: ' + error.message)
-    await supabase.from('inactive_history').insert({ candidate_id: c.id, candidate_name: c.candidate_name, old_status: c.active_status, new_status: newStatus, reason, team: c.team, applying_employee: c.applying_employee, poc_name: c.poc_name, changed_by: session.user.email })
-    await supabase.from('activity_logs').insert({ action_type: 'STATUS_CHANGE', entity_type: 'candidate', entity_name: c.candidate_name, old_value: c.active_status, new_value: `${newStatus} (${reason})`, performed_by: session.user.email })
-    loadAllData()
-  }
-
-  function parseWhatsApp() {
-    const lines = waText.split('\n').map(l => l.trim()).filter(l => /^\d+\./.test(l))
-    let skipped = 0
-    const usCalls = []
-    const normalize = (s) => (s || '').toLowerCase().replace(/[^a-z\s]/g, '').replace(/\s+/g, ' ').trim()
-    lines.forEach((line) => {
-      if (/\(uk\)|\(ireland\)|-\s*uk\s*-/i.test(line)) { skipped++; return }
-      const cleanLine = line.replace(/^\d+\.\s*/, '')
-      const parts = cleanLine.split(/\s*[–—-]\s*/)
-      const rawName = (parts[0] || '').trim()
-      const nRaw = normalize(rawName)
-      const tokens = nRaw.split(' ').filter(t => t.length > 2)
-      let match = candidates.find(c => normalize(c.candidate_name) === nRaw)
-      if (!match && tokens.length > 0) {
-        match = candidates.find(c => { const nc = normalize(c.candidate_name); return tokens.every(t => nc.includes(t)) })
+  const filteredCandidates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return candidates.filter((c) => {
+      if (teamFilter !== 'ALL' && c.team !== teamFilter) return false;
+      if (statusFilter !== 'ALL' && (c.active_status || '').toLowerCase() !== statusFilter.toLowerCase()) {
+        return false;
       }
-      if (!match && tokens.length >= 2) {
-        match = candidates.find(c => { const nc = normalize(c.candidate_name); return tokens.filter(t => nc.includes(t)).length >= 2 })
-      }
-      const isRescheduled = /reschedul/i.test(line)
-      const isOfferRound = /offer\s*round/i.test(line)
-      const isWaiting = /waiting\s*for\s*invite/i.test(line)
-      const timeMatch = line.match(/\d{1,2}:\d{2}\s*(?:AM|PM)\s*IST/i)
-      const roundMatch = line.match(/\(([^)]*round[^)]*)\)/i)
-      usCalls.push({
-        candidate_id: match?.id || null,
-        candidate_name: match ? match.candidate_name : rawName,
-        poc_name: match ? match.poc_name : 'Unassigned',
-        team: match ? match.team : 'Unknown',
-        applying_mode: match ? match.applying_mode : '',
-        applying_employee: match ? match.applying_employee : '',
-        interview_date: waDate,
-        interview_time: timeMatch ? timeMatch[0] : (isWaiting ? 'Waiting for Invite' : ''),
-        company_client: parts.slice(2, 4).join(' - ').slice(0, 80),
-        round_name: roundMatch ? roundMatch[1] : '1st Round',
-        status: isWaiting ? 'Waiting for Invite' : (isRescheduled ? 'Rescheduled' : 'Scheduled'),
-        is_rescheduled: isRescheduled,
-        is_offer_round: isOfferRound,
-        matched: !!match,
-        raw: cleanLine
-      })
-    })
-    setParsedPreview({ total: lines.length, skipped, usCalls })
-  }
-
-  async function saveParsedCalls() {
-    if (!parsedPreview || parsedPreview.usCalls.length === 0) return
-    const payload = parsedPreview.usCalls.map(({ matched, raw, ...rest }) => ({ ...rest, source: 'official_whatsapp', verification_status: 'Verified', tally_status: 'Verified', logged_by: session.user.email }))
-    const { error } = await supabase.from('interviews').insert(payload)
-    if (error) return alert('Save error: ' + error.message)
-    await supabase.from('activity_logs').insert({ action_type: 'WA_IMPORT', entity_type: 'interviews', entity_name: `${payload.length} US Calls (${waDate})`, old_value: '', new_value: `Skipped ${parsedPreview.skipped} non-US`, performed_by: session.user.email })
-    alert(`Saved ${payload.length} US interviews!`)
-    setWaText('')
-    setParsedPreview(null)
-    loadAllData()
-  }
-
-  async function handleAddOffer(e) {
-    e.preventDefault()
-    const match = candidates.find(c => c.candidate_name.toLowerCase() === newOffer.candidate_name.toLowerCase())
-    const { error } = await supabase.from('offers').insert({ ...newOffer, candidate_id: match?.id || null, poc_name: match?.poc_name || 'Unassigned', team: match?.team || '', applying_mode: match?.applying_mode || '', applying_employee: match?.applying_employee || '', created_by: session.user.email })
-    if (error) return alert('Error: ' + error.message)
-    setShowOfferForm(false)
-    setNewOffer({ candidate_name: '', company_name: '', role_client: '', offer_date: new Date().toISOString().slice(0, 10), incentive_amount: 0, offer_status: 'Offer Received', remarks: '' })
-    loadAllData()
-  }
+      if (!q) return true;
+      return [
+        c.candidate_name,
+        c.team,
+        c.applying_mode,
+        c.applying_employee,
+        c.poc_name,
+        c.active_status,
+        c.reason_remarks,
+      ]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [candidates, searchQuery, teamFilter, statusFilter]);
 
   const stats = useMemo(() => {
-    const active = candidates.filter(c => c.active_status === 'Active')
-    const byTeam = {}
-    const byMode = {}
-    const byPoc = {}
-    candidates.forEach(c => {
-      byTeam[c.team] = (byTeam[c.team] || 0) + 1
-      byMode[c.applying_mode] = (byMode[c.applying_mode] || 0) + 1
-      const p = c.poc_name || 'Unassigned'
-      if (!byPoc[p]) byPoc[p] = { poc: p, total: 0, active: 0, interviews: 0, offers: 0 }
-      byPoc[p].total++
-      if (c.active_status === 'Active') byPoc[p].active++
-    })
-    interviews.forEach(i => {
-      const p = i.poc_name || 'Unassigned'
-      if (!byPoc[p]) byPoc[p] = { poc: p, total: 0, active: 0, interviews: 0, offers: 0 }
-      byPoc[p].interviews++
-    })
-    offers.forEach(o => {
-      const p = o.poc_name || 'Unassigned'
-      if (!byPoc[p]) byPoc[p] = { poc: p, total: 0, active: 0, interviews: 0, offers: 0 }
-      byPoc[p].offers++
-    })
-    return {
-      total: candidates.length,
-      active: active.length,
-      inactive: candidates.length - active.length,
-      byTeam, byMode,
-      pocList: Object.values(byPoc).sort((a, b) => b.active - a.active),
-      offerCount: offers.length,
-      interviewCount: interviews.length,
-    }
-  }, [candidates, interviews, offers])
+    const total = candidates.length;
+    const active = candidates.filter((c) => (c.active_status || '').toLowerCase() === 'active').length;
+    const inactive = total - active;
+    const uniquePocs = new Set(candidates.map((c) => c.poc_name).filter(Boolean)).size;
 
-  const filteredCandidates = candidates.filter(c => {
-    if (teamFilter !== 'All' && c.team !== teamFilter) return false
-    if (statusFilter !== 'All' && c.active_status !== statusFilter) return false
-    return `${c.candidate_name} ${c.team} ${c.poc_name} ${c.applying_employee}`.toLowerCase().includes(search.toLowerCase())
-  })
+    const teamMap = {};
+    const modeMap = {};
+    const pocMap = {};
+
+    candidates.forEach((c) => {
+      const t = c.team || 'Unassigned';
+      const m = c.applying_mode || 'Other';
+      const p = c.poc_name || 'Unassigned';
+      teamMap[t] = (teamMap[t] || 0) + 1;
+      modeMap[m] = (modeMap[m] || 0) + 1;
+      pocMap[p] = (pocMap[p] || 0) + 1;
+    });
+
+    return {
+      total,
+      active,
+      inactive,
+      uniquePocs,
+      teamData: Object.entries(teamMap).map(([name, value]) => ({ name, value })),
+      modeData: Object.entries(modeMap).map(([name, count]) => ({ name, count })),
+      pocList: Object.entries(pocMap)
+        .map(([poc, count]) => ({ poc, count }))
+        .sort((a, b) => b.count - a.count),
+    };
+  }, [candidates]);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-200">
+        Loading US Candidates Tracker...
+      </div>
+    );
+  }
 
   if (!session) {
     return (
-      <div style={{ ...S.page, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ ...S.card, width: 380, padding: 32 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: 22 }}>US Candidates Tracker</h2>
-          <p style={{ margin: '0 0 20px', color: '#64748b', fontSize: 13 }}>Passwordless Email OTP login for invited team members</p>
-          <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input style={S.input} type="email" placeholder="Authorized email address" value={email} onChange={e => setEmail(e.target.value)} disabled={otpSent} required />
-            {otpSent && (
-              <input style={S.input} type="text" inputMode="numeric" placeholder="Enter 6-digit OTP from email" value={otp} onChange={e => setOtp(e.target.value)} required />
-            )}
-            <button style={{ ...S.btn('#2563eb'), padding: 10 }} type="submit" disabled={sendingOtp || verifyingOtp}>
-              {otpSent ? (verifyingOtp ? 'Verifying OTP...' : 'Verify & Sign In') : (sendingOtp ? 'Sending OTP...' : 'Send Email OTP')}
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 border border-slate-100">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="h-11 w-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/30">
+              <ShieldCheck size={22} />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">US Candidates Tracker</h1>
+              <p className="text-xs text-slate-500">CareerX internal dashboard (invite-only)</p>
+            </div>
+          </div>
+
+          <div className="flex rounded-lg bg-slate-100 p-1 mb-5">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('otp');
+                setAuthErr('');
+                setAuthMsg('');
+              }}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition ${
+                authMode === 'otp' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              Email OTP
             </button>
-            {otpSent && (
-              <button style={{ ...S.btn('#e2e8f0', '#0f172a'), padding: 8 }} type="button" onClick={() => { setOtpSent(false); setOtp(''); setMsg('') }}>
-                Change Email
-              </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('password');
+                setAuthErr('');
+                setAuthMsg('');
+              }}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition ${
+                authMode === 'password' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              Password
+            </button>
+          </div>
+
+          <form onSubmit={authMode === 'otp' ? handleOtpLogin : handlePasswordLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Work Email</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@company.com"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            {authMode === 'password' && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
             )}
+
+            <button
+              type="submit"
+              disabled={submittingAuth}
+              className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition disabled:opacity-60"
+            >
+              {submittingAuth
+                ? 'Please wait...'
+                : authMode === 'otp'
+                ? 'Send Email OTP'
+                : 'Sign In'}
+            </button>
           </form>
-          {msg && <p style={{ color: otpSent ? '#1d4ed8' : '#dc2626', fontSize: 13, marginTop: 12 }}>{msg}</p>}
+
+          {authMsg && <p className="mt-4 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-lg">{authMsg}</p>}
+          {authErr && <p className="mt-4 text-xs text-rose-700 bg-rose-50 p-3 rounded-lg">{authErr}</p>}
         </div>
       </div>
-    )
+    );
   }
 
   const navItems = [
-    ['summary', '📊 Summary'],
-    ['candidates', `👥 Candidates (${candidates.length})`],
-    ['poc', `🧑‍💼 POC Tracking (${stats.pocList.length})`],
-    ['interviews', `📞 Interviews & WA Parser (${interviews.length})`],
-    ['offers', `🎉 Offers (${offers.length})`],
-    ['logs', '📜 Activity & History'],
-  ]
-  if (isSuperAdmin) navItems.push(['team', `⚙️ Manage Team (${profiles.length})`])
+    { id: 'summary', label: 'Summary', icon: LayoutDashboard },
+    { id: 'candidates', label: `Candidates (${candidates.length})`, icon: Users },
+    { id: 'pocs', label: 'POC Tracking', icon: PhoneCall },
+    { id: 'interviews', label: `Interviews (${interviews.length})`, icon: CalendarCheck },
+    { id: 'offers', label: `Offers (${offers.length})`, icon: Award },
+    { id: 'logs', label: 'Activity Logs', icon: History },
+  ];
 
   return (
-    <div style={S.page}>
-      <header style={S.header}>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 800 }}>US Candidates Tracker</div>
-          <div style={{ fontSize: 11, color: '#94a3b8' }}>Master Monitoring Portal · {stats.total} Candidates</div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 13, color: '#cbd5e1' }}>{session.user.email}</span>
-          <button style={S.btn('#334155')} onClick={handleLogout}>Logout</button>
-        </div>
-      </header>
-
-      <nav style={S.nav}>
-        {navItems.map(([k, label]) => (
-          <button key={k} style={S.tab(tab === k)} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </nav>
-
-      <main style={S.main}>
-        {msg && <div style={{ ...S.card, background: '#fef2f2', color: '#b91c1c', marginBottom: 16 }}>{msg}</div>}
-        {loading && <div style={{ marginBottom: 16, color: '#475569' }}>Loading live data...</div>}
-
-        {tab === 'summary' && (
-          <>
-            <div style={S.grid}>
-              <div style={S.card}><div style={S.kpiLabel}>Total Candidates</div><div style={S.kpiVal}>{stats.total}</div></div>
-              <div style={S.card}><div style={S.kpiLabel}>Active</div><div style={{ ...S.kpiVal, color: '#16a34a' }}>{stats.active}</div></div>
-              <div style={S.card}><div style={S.kpiLabel}>Inactive</div><div style={{ ...S.kpiVal, color: '#dc2626' }}>{stats.inactive}</div></div>
-              <div style={S.card}><div style={S.kpiLabel}>Logged Interviews</div><div style={{ ...S.kpiVal, color: '#2563eb' }}>{stats.interviewCount}</div></div>
-              <div style={S.card}><div style={S.kpiLabel}>Offers</div><div style={{ ...S.kpiVal, color: '#9333ea' }}>{stats.offerCount}</div></div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-              <div style={S.card}>
-                <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Team Split</h3>
-                {Object.entries(stats.byTeam).map(([t, cnt]) => (
-                  <div key={t} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-                    <span>{t}</span><b>{cnt}</b>
-                  </div>
-                ))}
-              </div>
-              <div style={S.card}>
-                <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Applying Mode Split</h3>
-                {Object.entries(stats.byMode).map(([m, cnt]) => (
-                  <div key={m} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-                    <span>{m}</span><b>{cnt}</b>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-
-        {tab === 'candidates' && (
-          <>
-            <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-              <input style={{ ...S.input, width: 280 }} placeholder="Search name, team, employee, POC..." value={search} onChange={e => setSearch(e.target.value)} />
-              <select style={S.input} value={teamFilter} onChange={e => setTeamFilter(e.target.value)}>
-                <option value="All">All Teams</option>
-                {Object.keys(stats.byTeam).map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-              <select style={S.input} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-                <option value="All">All Status</option>
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-            <div style={S.tableWrap}>
-              <table style={S.table}>
-                <thead>
-                  <tr>
-                    <th style={S.th}>#</th><th style={S.th}>Candidate Name</th><th style={S.th}>Team</th>
-                    <th style={S.th}>Mode</th><th style={S.th}>Applying Employee</th><th style={S.th}>POC</th>
-                    <th style={S.th}>Status</th><th style={S.th}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredCandidates.map(c => (
-                    <tr key={c.id}>
-                      <td style={S.td}>{c.s_no}</td>
-                      <td style={{ ...S.td, fontWeight: 600 }}>{c.candidate_name}</td>
-                      <td style={S.td}>{c.team}</td>
-                      <td style={S.td}>{c.applying_mode}</td>
-                      <td style={S.td}>{c.applying_employee}</td>
-                      <td style={S.td}>{c.poc_name}</td>
-                      <td style={S.td}>
-                        <span style={S.badge(c.active_status === 'Active' ? '#dcfce7' : '#fee2e2', c.active_status === 'Active' ? '#166534' : '#991b1b')}>{c.active_status}</span>
-                      </td>
-                      <td style={S.td}>
-                        <button style={S.btn(c.active_status === 'Active' ? '#f1f5f9' : '#dcfce7', '#0f172a')} onClick={() => toggleStatus(c)}>
-                          {c.active_status === 'Active' ? 'Mark Inactive' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-
-        {tab === 'poc' && (
-          <div style={S.tableWrap}>
-            <table style={S.table}>
-              <thead>
-                <tr>
-                  <th style={S.th}>POC Name</th><th style={S.th}>Total Candidates</th>
-                  <th style={S.th}>Active</th><th style={S.th}>Interviews</th><th style={S.th}>Offers</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.pocList.map(p => (
-                  <tr key={p.poc}>
-                    <td style={{ ...S.td, fontWeight: 700 }}>{p.poc}</td>
-                    <td style={S.td}>{p.total}</td>
-                    <td style={S.td}>{p.active}</td>
-                    <td style={S.td}>{p.interviews}</td>
-                    <td style={S.td}>{p.offers}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 w-64 bg-slate-900 text-slate-200 flex flex-col transform transition-transform lg:translate-x-0 lg:static ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-bold text-white tracking-tight">US Candidates Tracker</h2>
+            <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-blue-600/20 text-blue-300 border border-blue-500/30">
+              {profile?.role || 'member'}
+            </span>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden text-slate-400 hover:text-white"
+          >
+            <X size={20} />
+          </button>
+        </div>
 
-        {tab === 'interviews' && (
-          <>
-            <div style={{ ...S.card, marginBottom: 20 }}>
-              <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>⚡ 1-Click Daily WhatsApp Calls Auto-Parser</h3>
-              <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>Paste your daily WhatsApp calls list. UK/Ireland calls are automatically skipped, and US candidates match against your 436 Master + POC data.</p>
-              <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
-                <input type="date" style={S.input} value={waDate} onChange={e => setWaDate(e.target.value)} />
-                <button style={S.btn('#2563eb')} onClick={parseWhatsApp}>Auto-Sort & Preview</button>
-                {parsedPreview && <button style={S.btn('#16a34a')} onClick={saveParsedCalls}>Save {parsedPreview.usCalls.length} US Calls to DB</button>}
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition ${
+                  active
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Icon size={18} />
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-800">
+          <div className="text-xs text-slate-400 truncate mb-2">{session.user.email}</div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-800 hover:bg-rose-600/90 text-slate-200 hover:text-white text-xs font-medium transition"
+          >
+            <LogOut size={15} />
+            Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-1.5 rounded-md border border-slate-200 text-slate-600"
+            >
+              <Menu size={18} />
+            </button>
+            <h1 className="text-lg font-semibold text-slate-900 capitalize">{activeTab}</h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fetchAllData(session.user)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+            >
+              <RefreshCw size={14} className={dataLoading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
+            {activeTab === 'candidates' && (
+              <button
+                type="button"
+                onClick={() => exportToCSV(filteredCandidates, 'us_candidates_filtered.csv')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
+              >
+                <Download size={14} />
+                Export CSV
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="p-4 lg:p-6 space-y-6 flex-1 overflow-x-hidden">
+          {dataError && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+              Error: {dataError}
+            </div>
+          )}
+
+          {activeTab === 'summary' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-blue-600">
+                  <div className="text-xs font-medium text-slate-500">Total Candidates</div>
+                  <div className="text-2xl font-bold mt-1">{stats.total}</div>
+                </div>
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-500">
+                  <div className="text-xs font-medium text-slate-500">Active</div>
+                  <div className="text-2xl font-bold mt-1 text-emerald-700">{stats.active}</div>
+                </div>
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
+                  <div className="text-xs font-medium text-slate-500">Inactive / Hold</div>
+                  <div className="text-2xl font-bold mt-1 text-amber-700">{stats.inactive}</div>
+                </div>
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-violet-500">
+                  <div className="text-xs font-medium text-slate-500">Total POCs</div>
+                  <div className="text-2xl font-bold mt-1 text-violet-700">{stats.uniquePocs}</div>
+                </div>
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-pink-500">
+                  <div className="text-xs font-medium text-slate-500">Interviews</div>
+                  <div className="text-2xl font-bold mt-1 text-pink-700">{interviews.length}</div>
+                </div>
               </div>
-              <textarea style={{ ...S.input, width: '100%', height: 110, boxSizing: 'border-box' }} placeholder="Paste WhatsApp Calls for tomorrow message here..." value={waText} onChange={e => setWaText(e.target.value)} />
-              {parsedPreview && (
-                <div style={{ marginTop: 12, padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Total Lines: {parsedPreview.total} | Auto-Skipped (UK/Ireland): {parsedPreview.skipped} | US Active: {parsedPreview.usCalls.length}</div>
-                  <div style={{ maxHeight: 240, overflowY: 'auto' }}>
-                    {parsedPreview.usCalls.map((u, idx) => (
-                      <div key={idx} style={{ fontSize: 12, padding: '6px 0', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <span style={S.badge(u.matched ? '#dcfce7' : '#fef3c7', u.matched ? '#166534' : '#92400e')}>{u.matched ? 'MATCHED' : 'UNMATCHED'}</span>
-                        <b>{u.candidate_name}</b> ({u.poc_name}) — {u.interview_time} — {u.round_name}
-                        {u.is_offer_round && <span style={S.badge('#f3e8ff', '#6b21a8')}>OFFER ROUND</span>}
-                        {u.is_rescheduled && <span style={S.badge('#dbeafe', '#1e40af')}>RESCHEDULED</span>}
-                      </div>
-                    ))}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-4">Team Split</h3>
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={stats.teamData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={60}
+                          outerRadius={95}
+                          paddingAngle={3}
+                        >
+                          {stats.teamData.map((_entry, idx) => (
+                            <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <RechartsTooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
-              )}
-            </div>
-            <div style={S.tableWrap}>
-              <table style={S.table}>
-                <thead>
-                  <tr>
-                    <th style={S.th}>Date</th><th style={S.th}>Time</th><th style={S.th}>Candidate</th>
-                    <th style={S.th}>POC</th><th style={S.th}>Team</th><th style={S.th}>Round</th><th style={S.th}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {interviews.map(i => (
-                    <tr key={i.id}>
-                      <td style={S.td}>{i.interview_date}</td>
-                      <td style={S.td}>{i.interview_time}</td>
-                      <td style={{ ...S.td, fontWeight: 600 }}>{i.candidate_name} {i.is_offer_round && <span style={S.badge('#f3e8ff', '#6b21a8')}>OFFER</span>}</td>
-                      <td style={S.td}>{i.poc_name}</td>
-                      <td style={S.td}>{i.team}</td>
-                      <td style={S.td}>{i.round_name}</td>
-                      <td style={S.td}><span style={S.badge('#dbeafe', '#1e40af')}>{i.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
 
-        {tab === 'offers' && (
-          <>
-            <div style={{ marginBottom: 14 }}>
-              <button style={S.btn('#16a34a')} onClick={() => setShowOfferForm(!showOfferForm)}>+ Add Offer</button>
-            </div>
-            {showOfferForm && (
-              <form onSubmit={handleAddOffer} style={{ ...S.card, marginBottom: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-                <input style={S.input} placeholder="Candidate Name" value={newOffer.candidate_name} onChange={e => setNewOffer({ ...newOffer, candidate_name: e.target.value })} required />
-                <input style={S.input} placeholder="Company Name" value={newOffer.company_name} onChange={e => setNewOffer({ ...newOffer, company_name: e.target.value })} />
-                <input style={S.input} placeholder="Role / Client" value={newOffer.role_client} onChange={e => setNewOffer({ ...newOffer, role_client: e.target.value })} />
-                <input style={S.input} type="date" value={newOffer.offer_date} onChange={e => setNewOffer({ ...newOffer, offer_date: e.target.value })} />
-                <input style={S.input} type="number" placeholder="Incentive ₹" value={newOffer.incentive_amount} onChange={e => setNewOffer({ ...newOffer, incentive_amount: e.target.value })} />
-                <button style={S.btn('#2563eb')} type="submit">Save Offer</button>
-              </form>
-            )}
-            <div style={S.tableWrap}>
-              <table style={S.table}>
-                <thead>
-                  <tr>
-                    <th style={S.th}>Date</th><th style={S.th}>Candidate</th><th style={S.th}>POC</th>
-                    <th style={S.th}>Company</th><th style={S.th}>Status</th><th style={S.th}>Incentive</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {offers.map(o => (
-                    <tr key={o.id}>
-                      <td style={S.td}>{o.offer_date}</td>
-                      <td style={{ ...S.td, fontWeight: 700 }}>{o.candidate_name}</td>
-                      <td style={S.td}>{o.poc_name}</td>
-                      <td style={S.td}>{o.company_name || '-'}</td>
-                      <td style={S.td}><span style={S.badge('#dcfce7', '#166534')}>{o.offer_status}</span></td>
-                      <td style={S.td}>₹{o.incentive_amount}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-
-        {tab === 'logs' && (
-          <div style={{ display: 'grid', gap: 20 }}>
-            <div style={S.tableWrap}>
-              <h3 style={{ padding: '12px 16px', margin: 0, fontSize: 15, borderBottom: '1px solid #e2e8f0' }}>Inactive Status History</h3>
-              <table style={S.table}>
-                <thead><tr><th style={S.th}>Date</th><th style={S.th}>Candidate</th><th style={S.th}>Change</th><th style={S.th}>Reason</th><th style={S.th}>By</th></tr></thead>
-                <tbody>
-                  {history.map(h => (
-                    <tr key={h.id}>
-                      <td style={S.td}>{new Date(h.changed_at).toLocaleString()}</td>
-                      <td style={S.td}>{h.candidate_name}</td>
-                      <td style={S.td}>{h.old_status} → {h.new_status}</td>
-                      <td style={S.td}>{h.reason}</td>
-                      <td style={S.td}>{h.changed_by}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div style={S.tableWrap}>
-              <h3 style={{ padding: '12px 16px', margin: 0, fontSize: 15, borderBottom: '1px solid #e2e8f0' }}>Activity Logs</h3>
-              <table style={S.table}>
-                <thead><tr><th style={S.th}>Time</th><th style={S.th}>Action</th><th style={S.th}>Entity</th><th style={S.th}>Details</th><th style={S.th}>By</th></tr></thead>
-                <tbody>
-                  {logs.map(l => (
-                    <tr key={l.id}>
-                      <td style={S.td}>{new Date(l.performed_at).toLocaleString()}</td>
-                      <td style={S.td}><span style={S.badge('#e2e8f0', '#334155')}>{l.action_type}</span></td>
-                      <td style={S.td}>{l.entity_name}</td>
-                      <td style={S.td}>{l.new_value}</td>
-                      <td style={S.td}>{l.performed_by}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {tab === 'team' && isSuperAdmin && (
-          <div style={{ display: 'grid', gap: 20 }}>
-            <form onSubmit={handleInviteUser} style={{ ...S.card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, alignItems: 'end' }}>
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Email ID *</div>
-                <input style={{ ...S.input, width: '100%', boxSizing: 'border-box' }} type="email" placeholder="member@company.com" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} required />
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-4">Applying Mode Split</h3>
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={stats.modeData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 12 }} />
+                        <RechartsTooltip />
+                        <Bar dataKey="count" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
               </div>
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Full Name</div>
-                <input style={{ ...S.input, width: '100%', boxSizing: 'border-box' }} placeholder="Name" value={inviteName} onChange={e => setInviteName(e.target.value)} />
-              </div>
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Role</div>
-                <select style={{ ...S.input, width: '100%', boxSizing: 'border-box' }} value={inviteRole} onChange={e => setInviteRole(e.target.value)}>
-                  <option value="employee">employee</option>
-                  <option value="team_admin">team_admin</option>
-                  <option value="viewer">viewer</option>
-                  <option value="super_admin">super_admin</option>
+            </div>
+          )}
+
+          {activeTab === 'candidates' && (
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-3 items-center">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search size={16} className="absolute left-3 top-2.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search name, team, employee, POC..."
+                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <select
+                  value={teamFilter}
+                  onChange={(e) => setTeamFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  {teams.map((t) => (
+                    <option key={t} value={t}>
+                      {t === 'ALL' ? 'All Teams' : t}
+                    </option>
+                  ))}
                 </select>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="ALL">All Status</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+                <span className="text-xs text-slate-500 font-medium">
+                  Showing {filteredCandidates.length} of {candidates.length}
+                </span>
               </div>
-              <button style={{ ...S.btn('#16a34a'), padding: '9px 16px' }} type="submit" disabled={inviting}>
-                {inviting ? 'Sending...' : '📧 Send Invite Link'}
-              </button>
-            </form>
 
-            <div style={S.tableWrap}>
-              <h3 style={{ padding: '12px 16px', margin: 0, fontSize: 15, borderBottom: '1px solid #e2e8f0' }}>Team Members ({profiles.length})</h3>
-              <table style={S.table}>
-                <thead>
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto max-h-[65vh]">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">#</th>
+                      <th className="px-4 py-3 font-semibold">Candidate</th>
+                      <th className="px-4 py-3 font-semibold">Team</th>
+                      <th className="px-4 py-3 font-semibold">Mode</th>
+                      <th className="px-4 py-3 font-semibold">Employee</th>
+                      <th className="px-4 py-3 font-semibold">POC</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredCandidates.map((c, i) => {
+                      const isActive = (c.active_status || '').toLowerCase() === 'active';
+                      return (
+                        <tr
+                          key={c.id || c.s_no || i}
+                          className={i % 2 === 0 ? 'bg-white hover:bg-blue-50/40' : 'bg-slate-50/60 hover:bg-blue-50/40'}
+                        >
+                          <td className="px-4 py-2.5 text-slate-500">{c.s_no ?? i + 1}</td>
+                          <td className="px-4 py-2.5 font-medium text-slate-900">{c.candidate_name}</td>
+                          <td className="px-4 py-2.5">{c.team}</td>
+                          <td className="px-4 py-2.5">{c.applying_mode}</td>
+                          <td className="px-4 py-2.5">{c.applying_employee}</td>
+                          <td className="px-4 py-2.5">{c.poc_name}</td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                isActive
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {c.active_status || 'Unknown'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'pocs' && (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-100 text-slate-700">
                   <tr>
-                    <th style={S.th}>Name</th><th style={S.th}>Email</th><th style={S.th}>Role</th>
-                    <th style={S.th}>Status</th><th style={S.th}>Action</th>
+                    <th className="px-4 py-3 font-semibold">POC Name</th>
+                    <th className="px-4 py-3 font-semibold">Assigned Candidates</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {profiles.map(p => (
-                    <tr key={p.id}>
-                      <td style={{ ...S.td, fontWeight: 600 }}>{p.full_name || '-'}</td>
-                      <td style={S.td}>{p.email}</td>
-                      <td style={S.td}>
-                        <select style={S.input} value={p.role} onChange={e => updateUserRole(p, e.target.value)}>
-                          <option value="super_admin">super_admin</option>
-                          <option value="team_admin">team_admin</option>
-                          <option value="employee">employee</option>
-                          <option value="viewer">viewer</option>
-                        </select>
-                      </td>
-                      <td style={S.td}>
-                        <span style={S.badge(p.is_active ? '#dcfce7' : '#fee2e2', p.is_active ? '#166534' : '#991b1b')}>
-                          {p.is_active ? 'Active' : 'Disabled'}
+                <tbody className="divide-y divide-slate-100">
+                  {stats.pocList.map((row) => (
+                    <tr key={row.poc} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 font-medium">{row.poc}</td>
+                      <td className="px-4 py-2.5">
+                        <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">
+                          {row.count}
                         </span>
                       </td>
-                      <td style={S.td}>
-                        <button style={S.btn(p.is_active ? '#fee2e2' : '#dcfce7', p.is_active ? '#991b1b' : '#166534')} onClick={() => toggleUserActive(p)}>
-                          {p.is_active ? 'Disable' : 'Enable'}
-                        </button>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
-      </main>
+          )}
+
+          {activeTab === 'interviews' && (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 overflow-x-auto">
+              {interviews.length === 0 ? (
+                <p className="text-sm text-slate-500">No interview records found.</p>
+              ) : (
+                <pre className="text-xs bg-slate-50 p-3 rounded-lg overflow-x-auto">
+                  {JSON.stringify(interviews, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'offers' && (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 overflow-x-auto">
+              {offers.length === 0 ? (
+                <p className="text-sm text-slate-500">No offer records found.</p>
+              ) : (
+                <pre className="text-xs bg-slate-50 p-3 rounded-lg overflow-x-auto">
+                  {JSON.stringify(offers, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'logs' && (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 overflow-x-auto">
+              {activityLogs.length === 0 ? (
+                <p className="text-sm text-slate-500">No activity logs found.</p>
+              ) : (
+                <pre className="text-xs bg-slate-50 p-3 rounded-lg overflow-x-auto">
+                  {JSON.stringify(activityLogs, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
-  )
+  );
 }
