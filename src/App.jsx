@@ -70,6 +70,8 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState('');
   const [authErr, setAuthErr] = useState('');
   const [submittingAuth, setSubmittingAuth] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
 
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('summary');
@@ -97,6 +99,10 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
+      if (s) {
+        setOtpStep(false);
+        setOtpCode('');
+      }
     });
 
     return () => subscription.unsubscribe();
@@ -147,7 +153,27 @@ export default function App() {
         },
       });
       if (error) throw error;
-      setAuthMsg('OTP / sign-in link sent. Check your inbox or spam folder.');
+      setOtpStep(true);
+      setAuthMsg('OTP sent. Enter the 6-digit code from your inbox or spam folder.');
+    } catch (err) {
+      setAuthErr(err.message);
+    } finally {
+      setSubmittingAuth(false);
+    }
+  }
+
+  async function handleVerifyOtp(e) {
+    e.preventDefault();
+    setAuthErr('');
+    setAuthMsg('');
+    setSubmittingAuth(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: otpCode.trim(),
+        type: 'email',
+      });
+      if (error) throw error;
     } catch (err) {
       setAuthErr(err.message);
     } finally {
@@ -178,6 +204,8 @@ export default function App() {
     setSession(null);
     setProfile(null);
     setCandidates([]);
+    setOtpStep(false);
+    setOtpCode('');
   }
 
   const teams = useMemo(() => {
@@ -266,6 +294,8 @@ export default function App() {
               type="button"
               onClick={() => {
                 setAuthMode('otp');
+                setOtpStep(false);
+                setOtpCode('');
                 setAuthErr('');
                 setAuthMsg('');
               }}
@@ -279,6 +309,8 @@ export default function App() {
               type="button"
               onClick={() => {
                 setAuthMode('password');
+                setOtpStep(false);
+                setOtpCode('');
                 setAuthErr('');
                 setAuthMsg('');
               }}
@@ -290,20 +322,73 @@ export default function App() {
             </button>
           </div>
 
-          <form onSubmit={authMode === 'otp' ? handleOtpLogin : handlePasswordLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">Work Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-500"
-              />
-            </div>
+          {authMode === 'otp' ? (
+            <form onSubmit={otpStep ? handleVerifyOtp : handleOtpLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1">Work Email</label>
+                <input
+                  type="email"
+                  required
+                  disabled={otpStep}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-500 disabled:bg-zinc-100"
+                />
+              </div>
 
-            {authMode === 'password' && (
+              {otpStep && (
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1">6-Digit OTP Code</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={8}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="123456"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-fuchsia-500"
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submittingAuth}
+                className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white font-medium text-sm transition disabled:opacity-60"
+              >
+                {submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}
+              </button>
+
+              {otpStep && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpStep(false);
+                    setOtpCode('');
+                    setAuthMsg('');
+                    setAuthErr('');
+                  }}
+                  className="w-full py-2 rounded-lg border border-zinc-300 text-zinc-700 text-xs font-medium hover:bg-zinc-50"
+                >
+                  Change Email / Resend
+                </button>
+              )}
+            </form>
+          ) : (
+            <form onSubmit={handlePasswordLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1">Work Email</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-500"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-zinc-700 mb-1">Password</label>
                 <input
@@ -315,16 +400,16 @@ export default function App() {
                   className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-500"
                 />
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={submittingAuth}
-              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white font-medium text-sm transition disabled:opacity-60"
-            >
-              {submittingAuth ? 'Please wait...' : authMode === 'otp' ? 'Send Email OTP' : 'Sign In'}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={submittingAuth}
+                className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white font-medium text-sm transition disabled:opacity-60"
+              >
+                {submittingAuth ? 'Please wait...' : 'Sign In'}
+              </button>
+            </form>
+          )}
 
           {authMsg && <p className="mt-4 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-lg">{authMsg}</p>}
           {authErr && <p className="mt-4 text-xs text-rose-700 bg-rose-50 p-3 rounded-lg">{authErr}</p>}
@@ -344,7 +429,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-zinc-100 text-zinc-900">
-      {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-30 w-64 bg-gray-950 text-zinc-200 flex flex-col transform transition-transform lg:translate-x-0 lg:static ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
@@ -404,7 +488,6 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-zinc-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
