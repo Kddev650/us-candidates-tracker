@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+eimport React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import {
   LayoutDashboard,
@@ -85,6 +85,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [summaryStatusFilter, setSummaryStatusFilter] = useState(null); // null | 'ALL' | 'Active' | 'Inactive'
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
@@ -337,7 +338,7 @@ export default function App() {
   }
 
   const navItems = [
-    { id: 'summary', label: 'Summary', icon: LayoutDashboard },
+    { id: '', label: 'Summary', icon: LayoutDashboard },
     { id: 'candidates', label: `Candidates (${candidates.length})`, icon: Users },
     { id: 'pocs', label: 'POC Tracking', icon: PhoneCall },
     { id: 'interviews', label: `Interviews (${interviews.length})`, icon: CalendarCheck },
@@ -453,29 +454,110 @@ export default function App() {
           {activeTab === 'summary' && (
             <div className="space-y-6">
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-blue-600">
-                  <div className="text-xs font-medium text-slate-500">Total Candidates</div>
-                  <div className="text-2xl font-bold mt-1">{stats.total}</div>
+            <button
+              type="button"
+              onClick={() => setSummaryStatusFilter('ALL')}
+              className={`text-left bg-white p-4 rounded-xl shadow-sm border border-l-4 border-l-blue-600 transition ${
+                summaryStatusFilter === 'ALL' ? 'ring-2 ring-blue-500 border-blue-300' : 'border-slate-200 hover:shadow-md'
+              }`}
+            >
+              <div className="text-xs font-medium text-slate-500">Total Candidates</div>
+              <div className="text-2xl font-bold mt-1">{stats.total}</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSummaryStatusFilter('Active')}
+              className={`text-left bg-white p-4 rounded-xl shadow-sm border border-l-4 border-l-emerald-500 transition ${
+                summaryStatusFilter === 'Active' ? 'ring-2 ring-emerald-500 border-emerald-300' : 'border-slate-200 hover:shadow-md'
+              }`}
+            >
+              <div className="text-xs font-medium text-slate-500">Active</div>
+              <div className="text-2xl font-bold mt-1 text-emerald-700">{stats.active}</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSummaryStatusFilter('Inactive')}
+              className={`text-left bg-white p-4 rounded-xl shadow-sm border border-l-4 border-l-amber-500 transition ${
+                summaryStatusFilter === 'Inactive' ? 'ring-2 ring-amber-500 border-amber-300' : 'border-slate-200 hover:shadow-md'
+              }`}
+            >
+              <div className="text-xs font-medium text-slate-500">Inactive / Hold</div>
+              <div className="text-2xl font-bold mt-1 text-amber-700">{stats.inactive}</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('pocs')}
+              className="text-left bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-violet-500 hover:shadow-md transition"
+            >
+              <div className="text-xs font-medium text-slate-500">Total POCs</div>
+              <div className="text-2xl font-bold mt-1 text-violet-700">{stats.uniquePocs}</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('interviews')}
+              className="text-left bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-pink-500 hover:shadow-md transition"
+            >
+              <div className="text-xs font-medium text-slate-500">Interviews</div>
+              <div className="text-2xl font-bold mt-1 text-pink-700">{interviews.length}</div>
+            </button>
+          </div>
+
+          {summaryStatusFilter && (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div className="text-sm font-semibold text-slate-800">
+                  Summary Breakdown: {summaryStatusFilter} Candidates
                 </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-500">
-                  <div className="text-xs font-medium text-slate-500">Active</div>
-                  <div className="text-2xl font-bold mt-1 text-emerald-700">{stats.active}</div>
-                </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
-                  <div className="text-xs font-medium text-slate-500">Inactive / Hold</div>
-                  <div className="text-2xl font-bold mt-1 text-amber-700">{stats.inactive}</div>
-                </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-violet-500">
-                  <div className="text-xs font-medium text-slate-500">Total POCs</div>
-                  <div className="text-2xl font-bold mt-1 text-violet-700">{stats.uniquePocs}</div>
-                </div>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-pink-500">
-                  <div className="text-xs font-medium text-slate-500">Interviews</div>
-                  <div className="text-2xl font-bold mt-1 text-pink-700">{interviews.length}</div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setSummaryStatusFilter(null)}
+                  className="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded border border-slate-300 bg-white"
+                >
+                  Close
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="overflow-x-auto max-h-96">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-slate-100 text-slate-700 sticky top-0">
+                    <tr>
+                      <th className="px-4 py-2.5 font-semibold">#</th>
+                      <th className="px-4 py-2.5 font-semibold">Candidate</th>
+                      <th className="px-4 py-2.5 font-semibold">Team</th>
+                      <th className="px-4 py-2.5 font-semibold">Mode</th>
+                      <th className="px-4 py-2.5 font-semibold">POC</th>
+                      <th className="px-4 py-2.5 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {candidates
+                      .filter((c) => {
+                        if (summaryStatusFilter === 'ALL') return true;
+                        const status = (c.active_status || '').toLowerCase();
+                        return summaryStatusFilter === 'Active' ? status === 'active' : status !== 'active';
+                      })
+                      .map((c, i) => (
+                        <tr key={c.id || c.s_no || i} className="hover:bg-blue-50/40">
+                          <td className="px-4 py-2 text-slate-500">{c.s_no ?? i + 1}</td>
+                          <td className="px-4 py-2 font-medium text-slate-900">{c.candidate_name}</td>
+                          <td className="px-4 py-2">{c.team}</td>
+                          <td className="px-4 py-2">{c.applying_mode}</td>
+                          <td className="px-4 py-2">{c.poc_name}</td>
+                          <td className="px-4 py-2">{c.active_status || 'Unknown'}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+              </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
                   <h3 className="text-sm font-semibold text-slate-800 mb-4">Team Split</h3>
                   <div className="h-72">
@@ -630,16 +712,56 @@ export default function App() {
           )}
 
           {activeTab === 'interviews' && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 overflow-x-auto">
-              {interviews.length === 0 ? (
-                <p className="text-sm text-slate-500">No interview records found.</p>
-              ) : (
-                <pre className="text-xs bg-slate-50 p-3 rounded-lg overflow-x-auto">
-                  {JSON.stringify(interviews, null, 2)}
-                </pre>
-              )}
-            </div>
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto max-h-[75vh]">
+          {interviews.length === 0 ? (
+            <p className="p-6 text-sm text-slate-500">No interview records found.</p>
+          ) : (
+            <table className="w-full text-sm text-left border-collapse">
+              <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">#</th>
+                  <th className="px-4 py-3 font-semibold">Candidate</th>
+                  <th className="px-4 py-3 font-semibold">Client / Role</th>
+                  <th className="px-4 py-3 font-semibold">Date & Time</th>
+                  <th className="px-4 py-3 font-semibold">Round</th>
+                  <th className="px-4 py-3 font-semibold">POC</th>
+                  <th className="px-4 py-3 font-semibold">Team</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Verification</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {interviews.map((item, i) => (
+                  <tr
+                    key={item.id || i}
+                    className={i % 2 === 0 ? 'bg-white hover:bg-blue-50/40' : 'bg-slate-50/60 hover:bg-blue-50/40'}
+                  >
+                    <td className="px-4 py-2.5 text-slate-500">{i + 1}</td>
+                    <td className="px-4 py-2.5 font-medium text-slate-900">{item.candidate_name || '-'}</td>
+                    <td className="px-4 py-2.5">
+                      <div>{item.company_client || '-'}</div>
+                      {item.role_title && <div className="text-xs text-slate-500">{item.role_title}</div>}
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <div className="font-medium">{item.interview_date || '-'}</div>
+                      <div className="text-xs text-slate-500">{item.interview_time || ''}</div>
+                    </td>
+                    <td className="px-4 py-2.5">{item.round_name || '-'}</td>
+                    <td className="px-4 py-2.5">{item.poc_name || '-'}</td>
+                    <td className="px-4 py-2.5">{item.team || '-'}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                        {item.status || 'Scheduled'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">{item.verification_status || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
+        </div>
+      )}
 
           {activeTab === 'offers' && (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 overflow-x-auto">
