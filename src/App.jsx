@@ -23,7 +23,11 @@ const S = {
 export default function App() {
   const [session, setSession] = useState(null)
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [otp, setOtp] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [sendingOtp, setSendingOtp] = useState(false)
+  const [verifyingOtp, setVerifyingOtp] = useState(false)
+
   const [tab, setTab] = useState('summary')
   const [msg, setMsg] = useState('')
   const [loading, setLoading] = useState(false)
@@ -39,34 +43,21 @@ export default function App() {
   const [teamFilter, setTeamFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
 
-  // Password setup (for invited users / recovery links)
-  const [showSetPassword, setShowSetPassword] = useState(false)
-  const [newPassword, setNewPassword] = useState('')
-  const [pwMsg, setPwMsg] = useState('')
-
-  // Manage Team / Invite State
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteName, setInviteName] = useState('')
   const [inviteRole, setInviteRole] = useState('employee')
   const [inviting, setInviting] = useState(false)
 
-  // WhatsApp Parser State
   const [waText, setWaText] = useState('')
   const [waDate, setWaDate] = useState(new Date().toISOString().slice(0, 10))
   const [parsedPreview, setParsedPreview] = useState(null)
 
-  // Offer Form State
   const [showOfferForm, setShowOfferForm] = useState(false)
   const [newOffer, setNewOffer] = useState({ candidate_name: '', company_name: '', role_client: '', offer_date: new Date().toISOString().slice(0, 10), incentive_amount: 0, offer_status: 'Offer Received', remarks: '' })
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s)
-      if (event === 'PASSWORD_RECOVERY') {
-        setShowSetPassword(true)
-      }
-    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
     return () => listener.subscription.unsubscribe()
   }, [])
 
@@ -101,29 +92,49 @@ export default function App() {
 
   const isSuperAdmin = currentProfile?.role === 'super_admin'
 
-  async function handleLogin(e) {
+  async function handleSendOtp(e) {
     e.preventDefault()
     setMsg('')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) setMsg(error.message)
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail) return
+    setSendingOtp(true)
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: 'https://us-candidates-tracker.careerx-us-tracker.workers.dev',
+      },
+    })
+    setSendingOtp(false)
+    if (error) return setMsg(error.message)
+    setOtpSent(true)
+    setMsg(`OTP sent to ${cleanEmail}. Check Inbox or Spam folder.`)
+  }
+
+  async function handleVerifyOtp(e) {
+    e.preventDefault()
+    setMsg('')
+    const cleanEmail = email.trim().toLowerCase()
+    const cleanOtp = otp.trim()
+    if (!cleanEmail || !cleanOtp) return
+    setVerifyingOtp(true)
+    const { error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanOtp,
+      type: 'email',
+    })
+    setVerifyingOtp(false)
+    if (error) return setMsg(error.message)
+    setOtp('')
+    setOtpSent(false)
   }
 
   async function handleLogout() {
     await supabase.auth.signOut()
     setCandidates([])
     setProfiles([])
-    setShowSetPassword(false)
-  }
-
-  async function handleSetNewPassword(e) {
-    e.preventDefault()
-    setPwMsg('')
-    if (newPassword.length < 6) return setPwMsg('Password must be at least 6 characters')
-    const { error } = await supabase.auth.updateUser({ password: newPassword })
-    if (error) return setPwMsg('Error: ' + error.message)
-    alert('Password updated successfully!')
-    setNewPassword('')
-    setShowSetPassword(false)
+    setOtp('')
+    setOtpSent(false)
   }
 
   async function handleInviteUser(e) {
@@ -131,12 +142,12 @@ export default function App() {
     if (!inviteEmail) return
     setInviting(true)
     const { data, error } = await supabase.functions.invoke('invite-user', {
-      body: { email: inviteEmail.trim(), full_name: inviteName.trim(), role: inviteRole },
+      body: { email: inviteEmail.trim().toLowerCase(), full_name: inviteName.trim(), role: inviteRole },
     })
     setInviting(false)
     if (error) return alert('Invite failed: ' + error.message)
     if (data?.error) return alert('Invite error: ' + data.error)
-    alert(`Invitation sent to ${inviteEmail}!`)
+    alert(`Invitation & login notification sent to ${inviteEmail}!`)
     setInviteEmail('')
     setInviteName('')
     setInviteRole('employee')
@@ -277,13 +288,22 @@ export default function App() {
       <div style={{ ...S.page, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ ...S.card, width: 380, padding: 32 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 22 }}>US Candidates Tracker</h2>
-          <p style={{ margin: '0 0 20px', color: '#64748b', fontSize: 13 }}>Sign in with your authorized team account</p>
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <input style={S.input} placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} required />
-            <input style={S.input} type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required />
-            <button style={{ ...S.btn('#2563eb'), padding: 10 }} type="submit">Sign In</button>
+          <p style={{ margin: '0 0 20px', color: '#64748b', fontSize: 13 }}>Passwordless Email OTP login for invited team members</p>
+          <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input style={S.input} type="email" placeholder="Authorized email address" value={email} onChange={e => setEmail(e.target.value)} disabled={otpSent} required />
+            {otpSent && (
+              <input style={S.input} type="text" inputMode="numeric" placeholder="Enter 6-digit OTP from email" value={otp} onChange={e => setOtp(e.target.value)} required />
+            )}
+            <button style={{ ...S.btn('#2563eb'), padding: 10 }} type="submit" disabled={sendingOtp || verifyingOtp}>
+              {otpSent ? (verifyingOtp ? 'Verifying OTP...' : 'Verify & Sign In') : (sendingOtp ? 'Sending OTP...' : 'Send Email OTP')}
+            </button>
+            {otpSent && (
+              <button style={{ ...S.btn('#e2e8f0', '#0f172a'), padding: 8 }} type="button" onClick={() => { setOtpSent(false); setOtp(''); setMsg('') }}>
+                Change Email
+              </button>
+            )}
           </form>
-          {msg && <p style={{ color: '#dc2626', fontSize: 13, marginTop: 12 }}>{msg}</p>}
+          {msg && <p style={{ color: otpSent ? '#1d4ed8' : '#dc2626', fontSize: 13, marginTop: 12 }}>{msg}</p>}
         </div>
       </div>
     )
@@ -307,7 +327,6 @@ export default function App() {
           <div style={{ fontSize: 11, color: '#94a3b8' }}>Master Monitoring Portal · {stats.total} Candidates</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button style={S.btn('#1e293b')} onClick={() => setShowSetPassword(!showSetPassword)}>Set Password</button>
           <span style={{ fontSize: 13, color: '#cbd5e1' }}>{session.user.email}</span>
           <button style={S.btn('#334155')} onClick={handleLogout}>Logout</button>
         </div>
@@ -320,16 +339,6 @@ export default function App() {
       </nav>
 
       <main style={S.main}>
-        {showSetPassword && (
-          <form onSubmit={handleSetNewPassword} style={{ ...S.card, marginBottom: 20, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#eff6ff', borderColor: '#bfdbfe' }}>
-            <b style={{ fontSize: 13 }}>Set Your New Password:</b>
-            <input style={S.input} type="password" placeholder="Min 6 characters" value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
-            <button style={S.btn('#2563eb')} type="submit">Save Password</button>
-            <button style={S.btn('#cbd5e1', '#0f172a')} type="button" onClick={() => setShowSetPassword(false)}>Close</button>
-            {pwMsg && <span style={{ color: '#dc2626', fontSize: 12 }}>{pwMsg}</span>}
-          </form>
-        )}
-
         {msg && <div style={{ ...S.card, background: '#fef2f2', color: '#b91c1c', marginBottom: 16 }}>{msg}</div>}
         {loading && <div style={{ marginBottom: 16, color: '#475569' }}>Loading live data...</div>}
 
