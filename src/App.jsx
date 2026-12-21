@@ -33,10 +33,22 @@ export default function App() {
   const [offers, setOffers] = useState([])
   const [history, setHistory] = useState([])
   const [logs, setLogs] = useState([])
+  const [profiles, setProfiles] = useState([])
 
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
+
+  // Password setup (for invited users / recovery links)
+  const [showSetPassword, setShowSetPassword] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [pwMsg, setPwMsg] = useState('')
+
+  // Manage Team / Invite State
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteName, setInviteName] = useState('')
+  const [inviteRole, setInviteRole] = useState('employee')
+  const [inviting, setInviting] = useState(false)
 
   // WhatsApp Parser State
   const [waText, setWaText] = useState('')
@@ -49,18 +61,24 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s)
+      if (event === 'PASSWORD_RECOVERY') {
+        setShowSetPassword(true)
+      }
+    })
     return () => listener.subscription.unsubscribe()
   }, [])
 
   async function loadAllData() {
     setLoading(true)
-    const [cRes, iRes, oRes, hRes, lRes] = await Promise.all([
+    const [cRes, iRes, oRes, hRes, lRes, pRes] = await Promise.all([
       supabase.from('candidates').select('*').order('s_no', { ascending: true }),
       supabase.from('interviews').select('*').order('interview_date', { ascending: false }),
       supabase.from('offers').select('*').order('offer_date', { ascending: false }),
       supabase.from('inactive_history').select('*').order('changed_at', { ascending: false }),
       supabase.from('activity_logs').select('*').order('performed_at', { ascending: false }).limit(100),
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
     ])
     if (cRes.error) setMsg(cRes.error.message)
     else setCandidates(cRes.data || [])
@@ -68,12 +86,20 @@ export default function App() {
     if (!oRes.error) setOffers(oRes.data || [])
     if (!hRes.error) setHistory(hRes.data || [])
     if (!lRes.error) setLogs(lRes.data || [])
+    if (!pRes.error) setProfiles(pRes.data || [])
     setLoading(false)
   }
 
   useEffect(() => {
     if (session) loadAllData()
   }, [session])
+
+  const currentProfile = useMemo(() => {
+    if (!session) return null
+    return profiles.find(p => p.id === session.user.id || (p.email && p.email.toLowerCase() === session.user.email.toLowerCase())) || null
+  }, [profiles, session])
+
+  const isSuperAdmin = currentProfile?.role === 'super_admin'
 
   async function handleLogin(e) {
     e.preventDefault()
@@ -85,66 +111,84 @@ export default function App() {
   async function handleLogout() {
     await supabase.auth.signOut()
     setCandidates([])
+    setProfiles([])
+    setShowSetPassword(false)
   }
 
-  // Toggle Active / Inactive
+  async function handleSetNewPassword(e) {
+    e.preventDefault()
+    setPwMsg('')
+    if (newPassword.length < 6) return setPwMsg('Password must be at least 6 characters')
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (error) return setPwMsg('Error: ' + error.message)
+    alert('Password updated successfully!')
+    setNewPassword('')
+    setShowSetPassword(false)
+  }
+
+  async function handleInviteUser(e) {
+    e.preventDefault()
+    if (!inviteEmail) return
+    setInviting(true)
+    const { data, error } = await supabase.functions.invoke('invite-user', {
+      body: { email: inviteEmail.trim(), full_name: inviteName.trim(), role: inviteRole },
+    })
+    setInviting(false)
+    if (error) return alert('Invite failed: ' + error.message)
+    if (data?.error) return alert('Invite error: ' + data.error)
+    alert(`Invitation sent to ${inviteEmail}!`)
+    setInviteEmail('')
+    setInviteName('')
+    setInviteRole('employee')
+    loadAllData()
+  }
+
+  async function updateUserRole(p, newRole) {
+    const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', p.id)
+    if (error) return alert('Error: ' + error.message)
+    loadAllData()
+  }
+
+  async function toggleUserActive(p) {
+    const { error } = await supabase.from('profiles').update({ is_active: !p.is_active }).eq('id', p.id)
+    if (error) return alert('Error: ' + error.message)
+    loadAllData()
+  }
+
   async function toggleStatus(c) {
     const newStatus = c.active_status === 'Active' ? 'Inactive' : 'Active'
     const reason = prompt(`Reason for marking ${c.candidate_name} as ${newStatus}:`) || ''
     const { error } = await supabase.from('candidates').update({ active_status: newStatus, reason_remarks: reason, updated_at: new Date().toISOString(), updated_by: session.user.email }).eq('id', c.id)
     if (error) return alert('Error: ' + error.message)
-    await supabase.from('inactive_history').insert({
-      candidate_id: c.id, candidate_name: c.candidate_name, old_status: c.active_status, new_status: newStatus,
-      reason, team: c.team, applying_employee: c.applying_employee, poc_name: c.poc_name, changed_by: session.user.email
-    })
-    await supabase.from('activity_logs').insert({
-      action_type: 'STATUS_CHANGE', entity_type: 'candidate', entity_name: c.candidate_name,
-      old_value: c.active_status, new_value: `${newStatus} (${reason})`, performed_by: session.user.email
-    })
+    await supabase.from('inactive_history').insert({ candidate_id: c.id, candidate_name: c.candidate_name, old_status: c.active_status, new_status: newStatus, reason, team: c.team, applying_employee: c.applying_employee, poc_name: c.poc_name, changed_by: session.user.email })
+    await supabase.from('activity_logs').insert({ action_type: 'STATUS_CHANGE', entity_type: 'candidate', entity_name: c.candidate_name, old_value: c.active_status, new_value: `${newStatus} (${reason})`, performed_by: session.user.email })
     loadAllData()
   }
 
-  // WhatsApp Auto-Parser Logic
   function parseWhatsApp() {
     const lines = waText.split('\n').map(l => l.trim()).filter(l => /^\d+\./.test(l))
     let skipped = 0
     const usCalls = []
-
     const normalize = (s) => (s || '').toLowerCase().replace(/[^a-z\s]/g, '').replace(/\s+/g, ' ').trim()
-
     lines.forEach((line) => {
-      if (/\(uk\)|\(ireland\)|-\s*uk\s*-/i.test(line)) {
-        skipped++
-        return
-      }
+      if (/\(uk\)|\(ireland\)|-\s*uk\s*-/i.test(line)) { skipped++; return }
       const cleanLine = line.replace(/^\d+\.\s*/, '')
       const parts = cleanLine.split(/\s*[–—-]\s*/)
       const rawName = (parts[0] || '').trim()
       const nRaw = normalize(rawName)
       const tokens = nRaw.split(' ').filter(t => t.length > 2)
-
-      // Match against master candidates
       let match = candidates.find(c => normalize(c.candidate_name) === nRaw)
       if (!match && tokens.length > 0) {
-        match = candidates.find(c => {
-          const nc = normalize(c.candidate_name)
-          return tokens.every(t => nc.includes(t))
-        })
+        match = candidates.find(c => { const nc = normalize(c.candidate_name); return tokens.every(t => nc.includes(t)) })
       }
       if (!match && tokens.length >= 2) {
-        match = candidates.find(c => {
-          const nc = normalize(c.candidate_name)
-          const hit = tokens.filter(t => nc.includes(t)).length
-          return hit >= 2
-        })
+        match = candidates.find(c => { const nc = normalize(c.candidate_name); return tokens.filter(t => nc.includes(t)).length >= 2 })
       }
-
       const isRescheduled = /reschedul/i.test(line)
       const isOfferRound = /offer\s*round/i.test(line)
       const isWaiting = /waiting\s*for\s*invite/i.test(line)
       const timeMatch = line.match(/\d{1,2}:\d{2}\s*(?:AM|PM)\s*IST/i)
       const roundMatch = line.match(/\(([^)]*round[^)]*)\)/i)
-
       usCalls.push({
         candidate_id: match?.id || null,
         candidate_name: match ? match.candidate_name : rawName,
@@ -168,15 +212,10 @@ export default function App() {
 
   async function saveParsedCalls() {
     if (!parsedPreview || parsedPreview.usCalls.length === 0) return
-    const payload = parsedPreview.usCalls.map(({ matched, raw, ...rest }) => ({
-      ...rest, source: 'official_whatsapp', verification_status: 'Verified', tally_status: 'Verified', logged_by: session.user.email
-    }))
+    const payload = parsedPreview.usCalls.map(({ matched, raw, ...rest }) => ({ ...rest, source: 'official_whatsapp', verification_status: 'Verified', tally_status: 'Verified', logged_by: session.user.email }))
     const { error } = await supabase.from('interviews').insert(payload)
     if (error) return alert('Save error: ' + error.message)
-    await supabase.from('activity_logs').insert({
-      action_type: 'WA_IMPORT', entity_type: 'interviews', entity_name: `${payload.length} US Calls (${waDate})`,
-      old_value: '', new_value: `Skipped ${parsedPreview.skipped} non-US`, performed_by: session.user.email
-    })
+    await supabase.from('activity_logs').insert({ action_type: 'WA_IMPORT', entity_type: 'interviews', entity_name: `${payload.length} US Calls (${waDate})`, old_value: '', new_value: `Skipped ${parsedPreview.skipped} non-US`, performed_by: session.user.email })
     alert(`Saved ${payload.length} US interviews!`)
     setWaText('')
     setParsedPreview(null)
@@ -186,15 +225,7 @@ export default function App() {
   async function handleAddOffer(e) {
     e.preventDefault()
     const match = candidates.find(c => c.candidate_name.toLowerCase() === newOffer.candidate_name.toLowerCase())
-    const { error } = await supabase.from('offers').insert({
-      ...newOffer,
-      candidate_id: match?.id || null,
-      poc_name: match?.poc_name || 'Unassigned',
-      team: match?.team || '',
-      applying_mode: match?.applying_mode || '',
-      applying_employee: match?.applying_employee || '',
-      created_by: session.user.email
-    })
+    const { error } = await supabase.from('offers').insert({ ...newOffer, candidate_id: match?.id || null, poc_name: match?.poc_name || 'Unassigned', team: match?.team || '', applying_mode: match?.applying_mode || '', applying_employee: match?.applying_employee || '', created_by: session.user.email })
     if (error) return alert('Error: ' + error.message)
     setShowOfferForm(false)
     setNewOffer({ candidate_name: '', company_name: '', role_client: '', offer_date: new Date().toISOString().slice(0, 10), incentive_amount: 0, offer_status: 'Offer Received', remarks: '' })
@@ -228,8 +259,7 @@ export default function App() {
       total: candidates.length,
       active: active.length,
       inactive: candidates.length - active.length,
-      byTeam,
-      byMode,
+      byTeam, byMode,
       pocList: Object.values(byPoc).sort((a, b) => b.active - a.active),
       offerCount: offers.length,
       interviewCount: interviews.length,
@@ -259,6 +289,16 @@ export default function App() {
     )
   }
 
+  const navItems = [
+    ['summary', '📊 Summary'],
+    ['candidates', `👥 Candidates (${candidates.length})`],
+    ['poc', `🧑‍💼 POC Tracking (${stats.pocList.length})`],
+    ['interviews', `📞 Interviews & WA Parser (${interviews.length})`],
+    ['offers', `🎉 Offers (${offers.length})`],
+    ['logs', '📜 Activity & History'],
+  ]
+  if (isSuperAdmin) navItems.push(['team', `⚙️ Manage Team (${profiles.length})`])
+
   return (
     <div style={S.page}>
       <header style={S.header}>
@@ -266,26 +306,30 @@ export default function App() {
           <div style={{ fontSize: 18, fontWeight: 800 }}>US Candidates Tracker</div>
           <div style={{ fontSize: 11, color: '#94a3b8' }}>Master Monitoring Portal · {stats.total} Candidates</div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button style={S.btn('#1e293b')} onClick={() => setShowSetPassword(!showSetPassword)}>Set Password</button>
           <span style={{ fontSize: 13, color: '#cbd5e1' }}>{session.user.email}</span>
           <button style={S.btn('#334155')} onClick={handleLogout}>Logout</button>
         </div>
       </header>
 
       <nav style={S.nav}>
-        {[
-          ['summary', '📊 Summary'],
-          ['candidates', `👥 Candidates (${candidates.length})`],
-          ['poc', `🧑‍💼 POC Tracking (${stats.pocList.length})`],
-          ['interviews', `📞 Interviews & WA Parser (${interviews.length})`],
-          ['offers', `🎉 Offers (${offers.length})`],
-          ['logs', '📜 Activity & History'],
-        ].map(([k, label]) => (
+        {navItems.map(([k, label]) => (
           <button key={k} style={S.tab(tab === k)} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
 
       <main style={S.main}>
+        {showSetPassword && (
+          <form onSubmit={handleSetNewPassword} style={{ ...S.card, marginBottom: 20, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#eff6ff', borderColor: '#bfdbfe' }}>
+            <b style={{ fontSize: 13 }}>Set Your New Password:</b>
+            <input style={S.input} type="password" placeholder="Min 6 characters" value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
+            <button style={S.btn('#2563eb')} type="submit">Save Password</button>
+            <button style={S.btn('#cbd5e1', '#0f172a')} type="button" onClick={() => setShowSetPassword(false)}>Close</button>
+            {pwMsg && <span style={{ color: '#dc2626', fontSize: 12 }}>{pwMsg}</span>}
+          </form>
+        )}
+
         {msg && <div style={{ ...S.card, background: '#fef2f2', color: '#b91c1c', marginBottom: 16 }}>{msg}</div>}
         {loading && <div style={{ marginBottom: 16, color: '#475569' }}>Loading live data...</div>}
 
@@ -352,9 +396,7 @@ export default function App() {
                       <td style={S.td}>{c.applying_employee}</td>
                       <td style={S.td}>{c.poc_name}</td>
                       <td style={S.td}>
-                        <span style={S.badge(c.active_status === 'Active' ? '#dcfce7' : '#fee2e2', c.active_status === 'Active' ? '#166534' : '#991b1b')}>
-                          {c.active_status}
-                        </span>
+                        <span style={S.badge(c.active_status === 'Active' ? '#dcfce7' : '#fee2e2', c.active_status === 'Active' ? '#166534' : '#991b1b')}>{c.active_status}</span>
                       </td>
                       <td style={S.td}>
                         <button style={S.btn(c.active_status === 'Active' ? '#f1f5f9' : '#dcfce7', '#0f172a')} onClick={() => toggleStatus(c)}>
@@ -406,9 +448,7 @@ export default function App() {
               <textarea style={{ ...S.input, width: '100%', height: 110, boxSizing: 'border-box' }} placeholder="Paste WhatsApp Calls for tomorrow message here..." value={waText} onChange={e => setWaText(e.target.value)} />
               {parsedPreview && (
                 <div style={{ marginTop: 12, padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
-                    Total Lines: {parsedPreview.total} | Auto-Skipped (UK/Ireland): {parsedPreview.skipped} | US Active: {parsedPreview.usCalls.length}
-                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Total Lines: {parsedPreview.total} | Auto-Skipped (UK/Ireland): {parsedPreview.skipped} | US Active: {parsedPreview.usCalls.length}</div>
                   <div style={{ maxHeight: 240, overflowY: 'auto' }}>
                     {parsedPreview.usCalls.map((u, idx) => (
                       <div key={idx} style={{ fontSize: 12, padding: '6px 0', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -422,7 +462,6 @@ export default function App() {
                 </div>
               )}
             </div>
-
             <div style={S.tableWrap}>
               <table style={S.table}>
                 <thead>
@@ -520,6 +559,71 @@ export default function App() {
                       <td style={S.td}>{l.entity_name}</td>
                       <td style={S.td}>{l.new_value}</td>
                       <td style={S.td}>{l.performed_by}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === 'team' && isSuperAdmin && (
+          <div style={{ display: 'grid', gap: 20 }}>
+            <form onSubmit={handleInviteUser} style={{ ...S.card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, alignItems: 'end' }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Email ID *</div>
+                <input style={{ ...S.input, width: '100%', boxSizing: 'border-box' }} type="email" placeholder="member@company.com" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} required />
+              </div>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Full Name</div>
+                <input style={{ ...S.input, width: '100%', boxSizing: 'border-box' }} placeholder="Name" value={inviteName} onChange={e => setInviteName(e.target.value)} />
+              </div>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Role</div>
+                <select style={{ ...S.input, width: '100%', boxSizing: 'border-box' }} value={inviteRole} onChange={e => setInviteRole(e.target.value)}>
+                  <option value="employee">employee</option>
+                  <option value="team_admin">team_admin</option>
+                  <option value="viewer">viewer</option>
+                  <option value="super_admin">super_admin</option>
+                </select>
+              </div>
+              <button style={{ ...S.btn('#16a34a'), padding: '9px 16px' }} type="submit" disabled={inviting}>
+                {inviting ? 'Sending...' : '📧 Send Invite Link'}
+              </button>
+            </form>
+
+            <div style={S.tableWrap}>
+              <h3 style={{ padding: '12px 16px', margin: 0, fontSize: 15, borderBottom: '1px solid #e2e8f0' }}>Team Members ({profiles.length})</h3>
+              <table style={S.table}>
+                <thead>
+                  <tr>
+                    <th style={S.th}>Name</th><th style={S.th}>Email</th><th style={S.th}>Role</th>
+                    <th style={S.th}>Status</th><th style={S.th}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profiles.map(p => (
+                    <tr key={p.id}>
+                      <td style={{ ...S.td, fontWeight: 600 }}>{p.full_name || '-'}</td>
+                      <td style={S.td}>{p.email}</td>
+                      <td style={S.td}>
+                        <select style={S.input} value={p.role} onChange={e => updateUserRole(p, e.target.value)}>
+                          <option value="super_admin">super_admin</option>
+                          <option value="team_admin">team_admin</option>
+                          <option value="employee">employee</option>
+                          <option value="viewer">viewer</option>
+                        </select>
+                      </td>
+                      <td style={S.td}>
+                        <span style={S.badge(p.is_active ? '#dcfce7' : '#fee2e2', p.is_active ? '#166534' : '#991b1b')}>
+                          {p.is_active ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+                      <td style={S.td}>
+                        <button style={S.btn(p.is_active ? '#fee2e2' : '#dcfce7', p.is_active ? '#991b1b' : '#166534')} onClick={() => toggleUserActive(p)}>
+                          {p.is_active ? 'Disable' : 'Enable'}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
