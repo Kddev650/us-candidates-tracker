@@ -14,6 +14,11 @@ import {
   X,
   RefreshCw,
   ShieldCheck,
+  LayoutGrid,
+  Table as TableIcon,
+  UserCog,
+  Briefcase,
+  UserPlus,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -30,9 +35,19 @@ import {
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const adminCreateUserUrl = import.meta.env.VITE_ADMIN_CREATE_USER_URL || '';
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const CHART_COLORS = ['#7c3aed', '#d946ef', '#ec4899', '#f59e0b', '#10b981', '#6366f1'];
+
+function getTodayIST() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
 
 function exportToCSV(rows, filename = 'us_candidates_export.csv') {
   if (!rows || rows.length === 0) return;
@@ -81,13 +96,30 @@ export default function App() {
   const [interviews, setInterviews] = useState([]);
   const [offers, setOffers] = useState([]);
   const [activityLogs, setActivityLogs] = useState([]);
+  const [profilesList, setProfilesList] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [teamFilter, setTeamFilter] = useState('ALL');
+  const [pocFilter, setPocFilter] = useState('ALL');
+  const [employeeFilter, setEmployeeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [interviewDayFilter, setInterviewDayFilter] = useState(getTodayIST());
+  const [showAllDaysInterviews, setShowAllDaysInterviews] = useState(true);
   const [summaryStatusFilter, setSummaryStatusFilter] = useState(null);
+  const [candidateViewMode, setCandidateViewMode] = useState('cards');
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [roleUpdatingId, setRoleUpdatingId] = useState(null);
+
+  // Super Admin Create User state
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserRole, setNewUserRole] = useState('employee');
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [createUserMsg, setCreateUserMsg] = useState('');
+  const [createUserErr, setCreateUserErr] = useState('');
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
@@ -118,12 +150,13 @@ export default function App() {
     setDataLoading(true);
     setDataError('');
     try {
-      const [profRes, candRes, intRes, offRes, logRes] = await Promise.all([
+      const [profRes, candRes, intRes, offRes, logRes, allProfRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
         supabase.from('candidates').select('*').order('s_no', { ascending: true }),
-        supabase.from('interviews').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('interviews').select('*').order('created_at', { ascending: false }).limit(1000),
         supabase.from('offers').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100),
+        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       ]);
 
       if (profRes.data) setProfile(profRes.data);
@@ -132,6 +165,7 @@ export default function App() {
       setInterviews(intRes.data || []);
       setOffers(offRes.data || []);
       setActivityLogs(logRes.data || []);
+      if (!allProfRes.error) setProfilesList(allProfRes.data || []);
     } catch (err) {
       setDataError(err.message || 'Failed to load data.');
     } finally {
@@ -208,18 +242,136 @@ export default function App() {
     setOtpCode('');
   }
 
-  const teams = useMemo(() => {
-    const s = new Set(candidates.map((c) => c.team).filter(Boolean));
-    return ['ALL', ...Array.from(s).sort()];
+  async function handleRoleChange(userId, newRole) {
+    setRoleUpdatingId(userId);
+    setDataError('');
+    try {
+      const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', userId);
+      if (error) throw error;
+      setProfilesList((prev) => prev.map((p) => (p.id === userId ? { ...p, role: newRole } : p)));
+    } catch (err) {
+      setDataError(err.message || 'Failed to update role.');
+    } finally {
+      setRoleUpdatingId(null);
+    }
+  }
+
+  async function handleCreateUser(e) {
+    e.preventDefault();
+    setCreateUserMsg('');
+    setCreateUserErr('');
+    if (!adminCreateUserUrl) {
+      setCreateUserErr('VITE_ADMIN_CREATE_USER_URL set ledu. Deploy admin-create-user Edge Function first.');
+      return;
+    }
+    setCreatingUser(true);
+    try {
+      const res = await fetch(adminCreateUserUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token || ''}`,
+        },
+        body: JSON.stringify({
+          email: newUserEmail.trim(),
+          full_name: newUserName.trim(),
+          password: newUserPassword || undefined,
+          role: newUserRole,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to create account');
+      setCreateUserMsg(`Account created/invited for ${newUserEmail.trim()} (${newUserRole}).`);
+      setNewUserEmail('');
+      setNewUserName('');
+      setNewUserPassword('');
+      fetchAllData(session.user);
+    } catch (err) {
+      setCreateUserErr(err.message);
+    } finally {
+      setCreatingUser(false);
+    }
+  }
+
+  const isSuperAdmin = (profile?.role || '').toLowerCase() === 'super_admin';
+  const todayIST = getTodayIST();
+
+  const candidateEmployeeMap = useMemo(() => {
+    const map = {};
+    candidates.forEach((c) => {
+      if (c.id) map[`id:${c.id}`] = c.applying_employee || '';
+      if (c.candidate_name) map[`name:${c.candidate_name.trim().toLowerCase()}`] = c.applying_employee || '';
+    });
+    return map;
   }, [candidates]);
+
+  const interviewMetrics = useMemo(() => {
+    const byStudent = {};
+    const byPocDaily = {};
+    const byEmployee = {};
+
+    interviews.forEach((item) => {
+      const sKey = item.candidate_id
+        ? `id:${item.candidate_id}`
+        : `name:${(item.candidate_name || '').trim().toLowerCase()}`;
+      const isCompleted = (item.status || '').toLowerCase() === 'completed';
+      const day = (item.interview_date || '').trim() || 'Unknown';
+      const poc = (item.poc_name || '').trim() || 'Unassigned';
+      const emp =
+        (item.applying_employee || '').trim() ||
+        candidateEmployeeMap[sKey] ||
+        'Unassigned';
+
+      if (!byStudent[sKey]) byStudent[sKey] = { total: 0, completed: 0, today: 0, items: [] };
+      byStudent[sKey].total += 1;
+      if (isCompleted) byStudent[sKey].completed += 1;
+      if (day === todayIST) byStudent[sKey].today += 1;
+      byStudent[sKey].items.push(item);
+
+      if (!byPocDaily[poc]) byPocDaily[poc] = { poc, total: 0, completed: 0, today: 0, byDay: {} };
+      byPocDaily[poc].total += 1;
+      if (isCompleted) byPocDaily[poc].completed += 1;
+      if (day === todayIST) byPocDaily[poc].today += 1;
+      byPocDaily[poc].byDay[day] = (byPocDaily[poc].byDay[day] || 0) + 1;
+
+      if (!byEmployee[emp]) {
+        byEmployee[emp] = { employee: emp, total: 0, completed: 0, today: 0, candidates: new Set() };
+      }
+      byEmployee[emp].total += 1;
+      if (isCompleted) byEmployee[emp].completed += 1;
+      if (day === todayIST) byEmployee[emp].today += 1;
+      byEmployee[emp].candidates.add(sKey);
+    });
+
+    return {
+      byStudent,
+      pocSummary: Object.values(byPocDaily).sort((a, b) => b.total - a.total),
+      employeeSummary: Object.values(byEmployee)
+        .map((e) => ({ ...e, uniqueCandidates: e.candidates.size }))
+        .sort((a, b) => b.total - a.total),
+    };
+  }, [interviews, candidateEmployeeMap, todayIST]);
+
+  function getStudentMetrics(student) {
+    const byId = student?.id ? interviewMetrics.byStudent[`id:${student.id}`] : null;
+    const byName = interviewMetrics.byStudent[`name:${(student?.candidate_name || '').trim().toLowerCase()}`];
+    return byId || byName || { total: 0, completed: 0, today: 0, items: [] };
+  }
+
+  const teams = useMemo(() => ['ALL', ...Array.from(new Set(candidates.map((c) => c.team).filter(Boolean))).sort()], [candidates]);
+  const pocs = useMemo(() => ['ALL', ...Array.from(new Set(candidates.map((c) => c.poc_name).filter(Boolean))).sort()], [candidates]);
+  const employees = useMemo(
+    () => ['ALL', ...Array.from(new Set(candidates.map((c) => c.applying_employee).filter(Boolean))).sort()],
+    [candidates]
+  );
 
   const filteredCandidates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return candidates.filter((c) => {
       if (teamFilter !== 'ALL' && c.team !== teamFilter) return false;
-      if (statusFilter !== 'ALL' && (c.active_status || '').toLowerCase() !== statusFilter.toLowerCase()) {
-        return false;
-      }
+      if (pocFilter !== 'ALL' && c.poc_name !== pocFilter) return false;
+      if (employeeFilter !== 'ALL' && c.applying_employee !== employeeFilter) return false;
+      if (statusFilter !== 'ALL' && (c.active_status || '').toLowerCase() !== statusFilter.toLowerCase()) return false;
       if (!q) return true;
       return [
         c.candidate_name,
@@ -229,29 +381,37 @@ export default function App() {
         c.poc_name,
         c.active_status,
         c.reason_remarks,
+        c.visa_type,
       ]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
-  }, [candidates, searchQuery, teamFilter, statusFilter]);
+  }, [candidates, searchQuery, teamFilter, pocFilter, employeeFilter, statusFilter]);
+
+  const filteredInterviews = useMemo(() => {
+    return interviews.filter((item) => {
+      if (!showAllDaysInterviews && interviewDayFilter && item.interview_date !== interviewDayFilter) return false;
+      if (pocFilter !== 'ALL' && item.poc_name !== pocFilter) return false;
+      const emp = item.applying_employee || candidateEmployeeMap[`name:${(item.candidate_name || '').trim().toLowerCase()}`];
+      if (employeeFilter !== 'ALL' && emp !== employeeFilter) return false;
+      return true;
+    });
+  }, [interviews, showAllDaysInterviews, interviewDayFilter, pocFilter, employeeFilter, candidateEmployeeMap]);
 
   const stats = useMemo(() => {
     const total = candidates.length;
     const active = candidates.filter((c) => (c.active_status || '').toLowerCase() === 'active').length;
     const inactive = total - active;
     const uniquePocs = new Set(candidates.map((c) => c.poc_name).filter(Boolean)).size;
+    const todayInterviews = interviews.filter((i) => i.interview_date === todayIST).length;
 
     const teamMap = {};
     const modeMap = {};
-    const pocMap = {};
-
     candidates.forEach((c) => {
       const t = c.team || 'Unassigned';
       const m = c.applying_mode || 'Other';
-      const p = c.poc_name || 'Unassigned';
       teamMap[t] = (teamMap[t] || 0) + 1;
       modeMap[m] = (modeMap[m] || 0) + 1;
-      pocMap[p] = (pocMap[p] || 0) + 1;
     });
 
     return {
@@ -259,13 +419,11 @@ export default function App() {
       active,
       inactive,
       uniquePocs,
+      todayInterviews,
       teamData: Object.entries(teamMap).map(([name, value]) => ({ name, value })),
       modeData: Object.entries(modeMap).map(([name, count]) => ({ name, count })),
-      pocList: Object.entries(pocMap)
-        .map(([poc, count]) => ({ poc, count }))
-        .sort((a, b) => b.count - a.count),
     };
-  }, [candidates]);
+  }, [candidates, interviews, todayIST]);
 
   if (authLoading) {
     return (
@@ -420,11 +578,13 @@ export default function App() {
 
   const navItems = [
     { id: 'summary', label: 'Summary', icon: LayoutDashboard },
-    { id: 'candidates', label: `Candidates (${candidates.length})`, icon: Users },
-    { id: 'pocs', label: 'POC Tracking', icon: PhoneCall },
+    { id: 'candidates', label: `Students (${candidates.length})`, icon: Users },
+    { id: 'pocs', label: 'POC & Daily', icon: PhoneCall },
+    { id: 'employees', label: 'Applied By', icon: Briefcase },
     { id: 'interviews', label: `Interviews (${interviews.length})`, icon: CalendarCheck },
     { id: 'offers', label: `Offers (${offers.length})`, icon: Award },
     { id: 'logs', label: 'Activity Logs', icon: History },
+    ...(isSuperAdmin ? [{ id: 'users', label: 'Users & Accounts', icon: UserCog }] : []),
   ];
 
   return (
@@ -441,11 +601,7 @@ export default function App() {
               {profile?.role || 'member'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden text-zinc-400 hover:text-white"
-          >
+          <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-zinc-400 hover:text-white">
             <X size={20} />
           </button>
         </div>
@@ -536,55 +692,42 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSummaryStatusFilter('ALL')}
-                  className={`text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-violet-600 to-indigo-600 transition ${
-                    summaryStatusFilter === 'ALL' ? 'ring-4 ring-violet-300' : 'hover:opacity-95'
-                  }`}
+                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-violet-600 to-indigo-600"
                 >
-                  <div className="text-xs font-medium text-violet-100">Total Candidates</div>
+                  <div className="text-xs text-violet-100">Total Students</div>
                   <div className="text-2xl font-bold mt-1">{stats.total}</div>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setSummaryStatusFilter('Active')}
-                  className={`text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-emerald-500 to-teal-600 transition ${
-                    summaryStatusFilter === 'Active' ? 'ring-4 ring-emerald-300' : 'hover:opacity-95'
-                  }`}
+                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-emerald-500 to-teal-600"
                 >
-                  <div className="flex items-center justify-between text-xs font-medium text-emerald-100">
-                    <span>Active</span>
-                    <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px]">Active</span>
-                  </div>
+                  <div className="text-xs text-emerald-100">Active</div>
                   <div className="text-2xl font-bold mt-1">{stats.active}</div>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setSummaryStatusFilter('Inactive')}
-                  className={`text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-amber-500 to-orange-500 transition ${
-                    summaryStatusFilter === 'Inactive' ? 'ring-4 ring-amber-300' : 'hover:opacity-95'
-                  }`}
+                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-amber-500 to-orange-500"
                 >
-                  <div className="text-xs font-medium text-amber-100">Inactive / Hold</div>
+                  <div className="text-xs text-amber-100">Inactive / Hold</div>
                   <div className="text-2xl font-bold mt-1">{stats.inactive}</div>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setActiveTab('pocs')}
-                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-blue-600 to-violet-600 hover:opacity-95 transition"
+                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-blue-600 to-violet-600"
                 >
-                  <div className="text-xs font-medium text-blue-100">Total POCs</div>
+                  <div className="text-xs text-blue-100">Total POCs</div>
                   <div className="text-2xl font-bold mt-1">{stats.uniquePocs}</div>
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setActiveTab('interviews')}
-                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-fuchsia-600 to-pink-600 hover:opacity-95 transition"
+                  className="text-left p-4 rounded-xl text-white shadow-md bg-gradient-to-br from-fuchsia-600 to-pink-600"
                 >
-                  <div className="text-xs font-medium text-fuchsia-100">Interviews</div>
-                  <div className="text-2xl font-bold mt-1">{interviews.length}</div>
+                  <div className="text-xs text-fuchsia-100">Today Interviews ({todayIST})</div>
+                  <div className="text-2xl font-bold mt-1">{stats.todayInterviews}</div>
                 </button>
               </div>
 
@@ -592,62 +735,41 @@ export default function App() {
                 <div className="bg-white rounded-xl shadow-sm border border-purple-200 overflow-hidden">
                   <div className="px-4 py-3 bg-purple-50/70 border-b border-purple-100 flex items-center justify-between">
                     <div className="text-sm font-semibold text-zinc-900">
-                      Summary Breakdown: {summaryStatusFilter} Candidates
+                      Summary Breakdown: {summaryStatusFilter} Students
                     </div>
                     <button
                       type="button"
                       onClick={() => setSummaryStatusFilter(null)}
-                      className="text-xs font-medium text-zinc-700 hover:text-zinc-950 px-2.5 py-1 rounded border border-zinc-300 bg-white"
+                      className="text-xs font-medium text-zinc-700 px-2.5 py-1 rounded border border-zinc-300 bg-white"
                     >
                       Close
                     </button>
                   </div>
-
-                  <div className="overflow-x-auto max-h-96">
-                    <table className="w-full text-sm text-left border-collapse">
+                  <div className="overflow-x-auto max-h-80">
+                    <table className="w-full text-sm text-left">
                       <thead className="bg-zinc-100 text-zinc-700 sticky top-0">
                         <tr>
-                          <th className="px-4 py-2.5 font-semibold">#</th>
-                          <th className="px-4 py-2.5 font-semibold">Candidate</th>
-                          <th className="px-4 py-2.5 font-semibold">Team</th>
-                          <th className="px-4 py-2.5 font-semibold">Mode</th>
-                          <th className="px-4 py-2.5 font-semibold">POC</th>
-                          <th className="px-4 py-2.5 font-semibold">Status</th>
+                          <th className="px-4 py-2">Student</th>
+                          <th className="px-4 py-2">POC</th>
+                          <th className="px-4 py-2">Applied By</th>
+                          <th className="px-4 py-2">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
                         {candidates
                           .filter((c) => {
                             if (summaryStatusFilter === 'ALL') return true;
-                            const status = (c.active_status || '').toLowerCase();
-                            return summaryStatusFilter === 'Active' ? status === 'active' : status !== 'active';
+                            const st = (c.active_status || '').toLowerCase();
+                            return summaryStatusFilter === 'Active' ? st === 'active' : st !== 'active';
                           })
-                          .map((c, i) => {
-                            const isActive = (c.active_status || '').toLowerCase() === 'active';
-                            return (
-                              <tr key={c.id || c.s_no || i} className="hover:bg-purple-50/40">
-                                <td className="px-4 py-2 text-zinc-500">{c.s_no ?? i + 1}</td>
-                                <td className="px-4 py-2 font-medium text-zinc-900">{c.candidate_name}</td>
-                                <td className="px-4 py-2">{c.team}</td>
-                                <td className="px-4 py-2">{c.applying_mode}</td>
-                                <td className="px-4 py-2">{c.poc_name}</td>
-                                <td className="px-4 py-2">
-                                  <span
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                      isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`h-1.5 w-1.5 rounded-full ${
-                                        isActive ? 'bg-emerald-600' : 'bg-amber-600'
-                                      }`}
-                                    />
-                                    {c.active_status || 'Unknown'}
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
+                          .map((c, i) => (
+                            <tr key={c.id || i}>
+                              <td className="px-4 py-2 font-medium">{c.candidate_name}</td>
+                              <td className="px-4 py-2">{c.poc_name || '-'}</td>
+                              <td className="px-4 py-2">{c.applying_employee || '-'}</td>
+                              <td className="px-4 py-2">{c.active_status || '-'}</td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>
@@ -660,17 +782,8 @@ export default function App() {
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie
-                          data={stats.teamData}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={60}
-                          outerRadius={95}
-                          paddingAngle={3}
-                        >
-                          {stats.teamData.map((_entry, idx) => (
+                        <Pie data={stats.teamData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={95}>
+                          {stats.teamData.map((_e, idx) => (
                             <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                           ))}
                         </Pie>
@@ -685,17 +798,11 @@ export default function App() {
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={stats.modeData}>
-                        <defs>
-                          <linearGradient id="royalBar" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#9333ea" />
-                            <stop offset="100%" stopColor="#d946ef" />
-                          </linearGradient>
-                        </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
                         <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                         <YAxis tick={{ fontSize: 12 }} />
                         <RechartsTooltip />
-                        <Bar dataKey="count" fill="url(#royalBar)" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="count" fill="#9333ea" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -707,109 +814,178 @@ export default function App() {
           {activeTab === 'candidates' && (
             <div className="space-y-4">
               <div className="bg-white p-4 rounded-xl shadow-sm border border-zinc-200 flex flex-wrap gap-3 items-center">
-                <div className="relative flex-1 min-w-[220px]">
+                <div className="relative flex-1 min-w-[200px]">
                   <Search size={16} className="absolute left-3 top-2.5 text-zinc-400" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search name, team, employee, POC..."
-                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:ring-2 focus:ring-fuchsia-500"
+                    placeholder="Search student, POC, applied by, remarks..."
+                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-zinc-300 text-sm"
                   />
                 </div>
-                <select
-                  value={teamFilter}
-                  onChange={(e) => setTeamFilter(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white"
-                >
-                  {teams.map((t) => (
-                    <option key={t} value={t}>
-                      {t === 'ALL' ? 'All Teams' : t}
-                    </option>
+                <select value={pocFilter} onChange={(e) => setPocFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white">
+                  {pocs.map((p) => (
+                    <option key={p} value={p}>{p === 'ALL' ? 'All POCs' : p}</option>
                   ))}
                 </select>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white"
-                >
+                <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white">
+                  {employees.map((e) => (
+                    <option key={e} value={e}>{e === 'ALL' ? 'All Applied By' : e}</option>
+                  ))}
+                </select>
+                <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white">
+                  {teams.map((t) => (
+                    <option key={t} value={t}>{t === 'ALL' ? 'All Teams' : t}</option>
+                  ))}
+                </select>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white">
                   <option value="ALL">All Status</option>
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
                 </select>
-                <span className="text-xs text-zinc-500 font-medium">
-                  Showing {filteredCandidates.length} of {candidates.length}
-                </span>
+                <div className="flex rounded-lg border border-zinc-200 overflow-hidden">
+                  <button type="button" onClick={() => setCandidateViewMode('cards')} className={`px-3 py-2 text-xs font-medium flex items-center gap-1 ${candidateViewMode === 'cards' ? 'bg-purple-600 text-white' : 'bg-white'}`}>
+                    <LayoutGrid size={14} /> Cards
+                  </button>
+                  <button type="button" onClick={() => setCandidateViewMode('table')} className={`px-3 py-2 text-xs font-medium flex items-center gap-1 ${candidateViewMode === 'table' ? 'bg-purple-600 text-white' : 'bg-white'}`}>
+                    <TableIcon size={14} /> Table
+                  </button>
+                </div>
               </div>
 
-              <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto max-h-[65vh]">
-                <table className="w-full text-sm text-left border-collapse">
-                  <thead className="bg-zinc-100 text-zinc-700 sticky top-0 z-10">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">#</th>
-                      <th className="px-4 py-3 font-semibold">Candidate</th>
-                      <th className="px-4 py-3 font-semibold">Team</th>
-                      <th className="px-4 py-3 font-semibold">Mode</th>
-                      <th className="px-4 py-3 font-semibold">Employee</th>
-                      <th className="px-4 py-3 font-semibold">POC</th>
-                      <th className="px-4 py-3 font-semibold">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {filteredCandidates.map((c, i) => {
-                      const isActive = (c.active_status || '').toLowerCase() === 'active';
-                      return (
-                        <tr
-                          key={c.id || c.s_no || i}
-                          className={i % 2 === 0 ? 'bg-white hover:bg-purple-50/40' : 'bg-zinc-50/60 hover:bg-purple-50/40'}
-                        >
-                          <td className="px-4 py-2.5 text-zinc-500">{c.s_no ?? i + 1}</td>
-                          <td className="px-4 py-2.5 font-medium text-zinc-900">{c.candidate_name}</td>
-                          <td className="px-4 py-2.5">{c.team}</td>
-                          <td className="px-4 py-2.5">{c.applying_mode}</td>
-                          <td className="px-4 py-2.5">{c.applying_employee}</td>
-                          <td className="px-4 py-2.5">{c.poc_name}</td>
-                          <td className="px-4 py-2.5">
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                              }`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                  isActive ? 'bg-emerald-600' : 'bg-amber-600'
-                                }`}
-                              />
+              {candidateViewMode === 'cards' ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {filteredCandidates.map((c, i) => {
+                    const isActive = (c.active_status || '').toLowerCase() === 'active';
+                    const m = getStudentMetrics(c);
+                    return (
+                      <div
+                        key={c.id || c.s_no || i}
+                        onClick={() => setSelectedStudent({ student: c, metrics: m })}
+                        className="cursor-pointer bg-white rounded-xl p-5 border border-zinc-200 hover:border-fuchsia-400 hover:shadow-md transition flex flex-col justify-between gap-4"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-xs text-zinc-400">#{c.s_no ?? i + 1} · {c.visa_type || 'Visa N/A'}</div>
+                              <h3 className="text-base font-bold text-zinc-900">{c.candidate_name}</h3>
+                            </div>
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-600' : 'bg-amber-600'}`} />
                               {c.active_status || 'Unknown'}
                             </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+
+                          <div className="text-xs text-zinc-700 space-y-1">
+                            <div><strong>POC:</strong> {c.poc_name || '-'}</div>
+                            <div><strong>Applied By:</strong> {c.applying_employee || '-'} · <strong>Mode:</strong> {c.applying_mode || '-'}</div>
+                          </div>
+
+                          <p className="text-xs text-zinc-600 bg-zinc-50 rounded-lg p-2.5 border border-zinc-100 line-clamp-2">
+                            {c.reason_remarks || c.description || 'No remarks/description added.'}
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-100 text-center">
+                          <div className="bg-fuchsia-50 rounded-lg py-1.5">
+                            <div className="text-[10px] text-fuchsia-700 font-medium">Today</div>
+                            <div className="text-base font-bold text-fuchsia-950">{m.today}</div>
+                          </div>
+                          <div className="bg-purple-50 rounded-lg py-1.5">
+                            <div className="text-[10px] text-purple-700 font-medium">Total</div>
+                            <div className="text-base font-bold text-purple-950">{m.total}</div>
+                          </div>
+                          <div className="bg-emerald-50 rounded-lg py-1.5">
+                            <div className="text-[10px] text-emerald-700 font-medium">Completed</div>
+                            <div className="text-base font-bold text-emerald-950">{m.completed}</div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto max-h-[65vh]">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-zinc-100 text-zinc-700 sticky top-0">
+                      <tr>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">POC</th>
+                        <th className="px-4 py-3">Applied By</th>
+                        <th className="px-4 py-3">Today</th>
+                        <th className="px-4 py-3">Total</th>
+                        <th className="px-4 py-3">Completed</th>
+                        <th className="px-4 py-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {filteredCandidates.map((c, i) => {
+                        const m = getStudentMetrics(c);
+                        return (
+                          <tr key={c.id || i} onClick={() => setSelectedStudent({ student: c, metrics: m })} className="cursor-pointer hover:bg-purple-50/40">
+                            <td className="px-4 py-2.5 font-medium">{c.candidate_name}</td>
+                            <td className="px-4 py-2.5">{c.poc_name || '-'}</td>
+                            <td className="px-4 py-2.5">{c.applying_employee || '-'}</td>
+                            <td className="px-4 py-2.5 font-semibold text-fuchsia-700">{m.today}</td>
+                            <td className="px-4 py-2.5 font-semibold">{m.total}</td>
+                            <td className="px-4 py-2.5 font-semibold text-emerald-700">{m.completed}</td>
+                            <td className="px-4 py-2.5">{c.active_status || '-'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'pocs' && (
-            <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden">
+            <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-zinc-100 text-zinc-700">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">POC Name</th>
-                    <th className="px-4 py-3 font-semibold">Assigned Candidates</th>
+                    <th className="px-4 py-3">POC Name</th>
+                    <th className="px-4 py-3">Today ({todayIST})</th>
+                    <th className="px-4 py-3">Total Interviews</th>
+                    <th className="px-4 py-3">Completed</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {stats.pocList.map((row) => (
+                  {interviewMetrics.pocSummary.map((row) => (
                     <tr key={row.poc} className="hover:bg-purple-50/40">
                       <td className="px-4 py-2.5 font-medium">{row.poc}</td>
-                      <td className="px-4 py-2.5">
-                        <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-semibold">
-                          {row.count}
-                        </span>
-                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-fuchsia-700">{row.today}</td>
+                      <td className="px-4 py-2.5 font-semibold">{row.total}</td>
+                      <td className="px-4 py-2.5 text-emerald-700 font-semibold">{row.completed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === 'employees' && (
+            <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-zinc-100 text-zinc-700">
+                  <tr>
+                    <th className="px-4 py-3">Applying Employee</th>
+                    <th className="px-4 py-3">Students</th>
+                    <th className="px-4 py-3">Today ({todayIST})</th>
+                    <th className="px-4 py-3">Total Interviews</th>
+                    <th className="px-4 py-3">Completed</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {interviewMetrics.employeeSummary.map((row) => (
+                    <tr key={row.employee} className="hover:bg-purple-50/40">
+                      <td className="px-4 py-2.5 font-medium">{row.employee}</td>
+                      <td className="px-4 py-2.5">{row.uniqueCandidates}</td>
+                      <td className="px-4 py-2.5 font-semibold text-fuchsia-700">{row.today}</td>
+                      <td className="px-4 py-2.5 font-semibold">{row.total}</td>
+                      <td className="px-4 py-2.5 text-emerald-700 font-semibold">{row.completed}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -818,83 +994,198 @@ export default function App() {
           )}
 
           {activeTab === 'interviews' && (
-            <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto max-h-[75vh]">
-              {interviews.length === 0 ? (
-                <p className="p-6 text-sm text-zinc-500">No interview records found.</p>
-              ) : (
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-zinc-200 flex flex-wrap gap-3 items-center">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-zinc-700">
+                  <input
+                    type="checkbox"
+                    checked={showAllDaysInterviews}
+                    onChange={(e) => setShowAllDaysInterviews(e.target.checked)}
+                  />
+                  Show All Days
+                </label>
+                <input
+                  type="date"
+                  disabled={showAllDaysInterviews}
+                  value={interviewDayFilter}
+                  onChange={(e) => setInterviewDayFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-300 text-xs"
+                />
+                <select value={pocFilter} onChange={(e) => setPocFilter(e.target.value)} className="px-3 py-1.5 rounded-lg border border-zinc-300 text-xs bg-white">
+                  {pocs.map((p) => (
+                    <option key={p} value={p}>{p === 'ALL' ? 'All POCs' : p}</option>
+                  ))}
+                </select>
+                <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-3 py-1.5 rounded-lg border border-zinc-300 text-xs bg-white">
+                  {employees.map((e) => (
+                    <option key={e} value={e}>{e === 'ALL' ? 'All Applied By' : e}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto max-h-[70vh]">
                 <table className="w-full text-sm text-left border-collapse">
-                  <thead className="bg-zinc-100 text-zinc-700 sticky top-0 z-10">
+                  <thead className="bg-zinc-100 text-zinc-700 sticky top-0">
                     <tr>
-                      <th className="px-4 py-3 font-semibold">#</th>
-                      <th className="px-4 py-3 font-semibold">Candidate</th>
-                      <th className="px-4 py-3 font-semibold">Client / Role</th>
-                      <th className="px-4 py-3 font-semibold">Date & Time</th>
-                      <th className="px-4 py-3 font-semibold">Round</th>
-                      <th className="px-4 py-3 font-semibold">POC</th>
-                      <th className="px-4 py-3 font-semibold">Team</th>
-                      <th className="px-4 py-3 font-semibold">Status</th>
-                      <th className="px-4 py-3 font-semibold">Verification</th>
+                      <th className="px-4 py-3">#</th>
+                      <th className="px-4 py-3">Student</th>
+                      <th className="px-4 py-3">Client / Role</th>
+                      <th className="px-4 py-3">Date & Time</th>
+                      <th className="px-4 py-3">POC</th>
+                      <th className="px-4 py-3">Applied By</th>
+                      <th className="px-4 py-3">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
-                    {interviews.map((item, i) => (
-                      <tr
-                        key={item.id || i}
-                        className={i % 2 === 0 ? 'bg-white hover:bg-purple-50/40' : 'bg-zinc-50/60 hover:bg-purple-50/40'}
-                      >
+                    {filteredInterviews.map((item, i) => (
+                      <tr key={item.id || i} className="hover:bg-purple-50/40">
                         <td className="px-4 py-2.5 text-zinc-500">{i + 1}</td>
-                        <td className="px-4 py-2.5 font-medium text-zinc-900">{item.candidate_name || '-'}</td>
-                        <td className="px-4 py-2.5">
-                          <div>{item.company_client || '-'}</div>
-                          {item.role_title && <div className="text-xs text-zinc-500">{item.role_title}</div>}
-                        </td>
-                        <td className="px-4 py-2.5 whitespace-nowrap">
-                          <div className="font-medium">{item.interview_date || '-'}</div>
-                          <div className="text-xs text-zinc-500">{item.interview_time || ''}</div>
-                        </td>
-                        <td className="px-4 py-2.5">{item.round_name || '-'}</td>
+                        <td className="px-4 py-2.5 font-medium">{item.candidate_name || '-'}</td>
+                        <td className="px-4 py-2.5">{item.company_client || '-'} · {item.role_title || ''}</td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">{item.interview_date || '-'} {item.interview_time || ''}</td>
                         <td className="px-4 py-2.5">{item.poc_name || '-'}</td>
-                        <td className="px-4 py-2.5">{item.team || '-'}</td>
-                        <td className="px-4 py-2.5">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-fuchsia-100 text-fuchsia-800">
-                            <span className="h-1.5 w-1.5 rounded-full bg-fuchsia-600" />
-                            {item.status || 'Scheduled'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-zinc-600">{item.verification_status || '-'}</td>
+                        <td className="px-4 py-2.5">{item.applying_employee || '-'}</td>
+                        <td className="px-4 py-2.5">{item.status || 'Scheduled'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              )}
+              </div>
             </div>
           )}
 
           {activeTab === 'offers' && (
             <div className="bg-white rounded-xl shadow-sm border border-zinc-200 p-4 overflow-x-auto">
-              {offers.length === 0 ? (
-                <p className="text-sm text-zinc-500">No offer records found.</p>
-              ) : (
-                <pre className="text-xs bg-zinc-50 p-3 rounded-lg overflow-x-auto">
-                  {JSON.stringify(offers, null, 2)}
-                </pre>
-              )}
+              <pre className="text-xs bg-zinc-50 p-3 rounded-lg">{JSON.stringify(offers, null, 2)}</pre>
             </div>
           )}
 
           {activeTab === 'logs' && (
             <div className="bg-white rounded-xl shadow-sm border border-zinc-200 p-4 overflow-x-auto">
-              {activityLogs.length === 0 ? (
-                <p className="text-sm text-zinc-500">No activity logs found.</p>
-              ) : (
-                <pre className="text-xs bg-zinc-50 p-3 rounded-lg overflow-x-auto">
-                  {JSON.stringify(activityLogs, null, 2)}
-                </pre>
-              )}
+              <pre className="text-xs bg-zinc-50 p-3 rounded-lg">{JSON.stringify(activityLogs, null, 2)}</pre>
+            </div>
+          )}
+
+          {activeTab === 'users' && isSuperAdmin && (
+            <div className="space-y-6">
+              <form onSubmit={handleCreateUser} className="bg-white rounded-xl p-5 border border-purple-200 shadow-sm space-y-4">
+                <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
+                  <UserPlus size={18} className="text-purple-600" />
+                  Create / Invite User Account (Super Admin)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <input
+                    type="email"
+                    required
+                    value={newUserEmail}
+                    onChange={(e) => setNewUserEmail(e.target.value)}
+                    placeholder="user@careerx.com"
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    placeholder="Full name"
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-sm"
+                  />
+                  <input
+                    type="password"
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    placeholder="Temp password (optional)"
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-sm"
+                  />
+                  <select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)} className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white">
+                    <option value="employee">employee</option>
+                    <option value="team_admin">team_admin</option>
+                    <option value="viewer">viewer</option>
+                    <option value="super_admin">super_admin</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-medium disabled:opacity-60"
+                >
+                  {creatingUser ? 'Creating...' : 'Create / Invite User'}
+                </button>
+                {createUserMsg && <p className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{createUserMsg}</p>}
+                {createUserErr && <p className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{createUserErr}</p>}
+              </form>
+
+              <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-zinc-100 text-zinc-700">
+                    <tr>
+                      <th className="px-4 py-3">Email / Name</th>
+                      <th className="px-4 py-3">User ID</th>
+                      <th className="px-4 py-3">Role</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {profilesList.map((p) => (
+                      <tr key={p.id} className="hover:bg-purple-50/40">
+                        <td className="px-4 py-2.5 font-medium">{p.email || p.full_name || '-'}</td>
+                        <td className="px-4 py-2.5 text-xs text-zinc-500 font-mono">{p.id}</td>
+                        <td className="px-4 py-2.5">
+                          <select
+                            disabled={roleUpdatingId === p.id}
+                            value={p.role || 'member'}
+                            onChange={(e) => handleRoleChange(p.id, e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs bg-white"
+                          >
+                            <option value="super_admin">super_admin</option>
+                            <option value="team_admin">team_admin</option>
+                            <option value="employee">employee</option>
+                            <option value="viewer">viewer</option>
+                            <option value="member">member</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </main>
       </div>
+
+      {selectedStudent && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-zinc-900">{selectedStudent.student.candidate_name}</h3>
+                <p className="text-xs text-zinc-500">
+                  POC: {selectedStudent.student.poc_name || '-'} · Applied By: {selectedStudent.student.applying_employee || '-'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setSelectedStudent(null)} className="p-1.5 rounded-lg border border-zinc-200">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="text-xs bg-zinc-50 border border-zinc-200 rounded-lg p-3">
+              <strong>Remarks:</strong> {selectedStudent.student.reason_remarks || selectedStudent.student.description || 'None'}
+            </div>
+            <div className="text-xs font-semibold">
+              Interviews: {selectedStudent.metrics.today} today · {selectedStudent.metrics.total} total · {selectedStudent.metrics.completed} completed
+            </div>
+            <div className="divide-y divide-zinc-100 border border-zinc-200 rounded-lg">
+              {selectedStudent.metrics.items.map((item, idx) => (
+                <div key={item.id || idx} className="p-3 text-xs flex items-center justify-between">
+                  <div>
+                    <div className="font-medium">{item.company_client || 'Client'} · {item.round_name || 'Round'}</div>
+                    <div className="text-zinc-500">{item.interview_date || '-'} {item.interview_time || ''}</div>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">{item.status || 'Scheduled'}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
