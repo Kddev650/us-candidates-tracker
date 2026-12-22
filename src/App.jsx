@@ -15,7 +15,6 @@ import {
   Menu,
   X,
   RefreshCw,
-  ShieldCheck,
   LayoutGrid,
   Table as TableIcon,
   Plus,
@@ -23,8 +22,6 @@ import {
   Undo2,
   ChevronLeft,
   ChevronRight,
-  UserPlus,
-  MessageSquarePlus,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -43,11 +40,10 @@ import {
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-const adminCreateUserUrl = import.meta.env.VITE_ADMIN_CREATE_USER_URL || '';
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
-const CHART_COLORS = ['#7c3aed', '#d946ef', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1'];
+const CHART_COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#14b8a6'];
 const PAGE_SIZE = 24;
 
 const TEAM_OPTIONS = ['Uday Team', 'Sandeep Team'];
@@ -78,7 +74,6 @@ function exportToCSV(rows, filename = 'us_candidates_export.csv') {
       headers.map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
     ),
   ].join('\n');
-
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -105,6 +100,21 @@ function parseWhatsAppLines(rawText, defaultDate) {
     });
 }
 
+function PulseGridLogo({ size = 30 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-label="PulseGrid Logo">
+      <rect width="36" height="36" rx="10" fill="url(#pg_grad)" />
+      <path d="M7 19h5l3-8 5 14 3-6h6" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id="pg_grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#4F46E5" />
+          <stop offset="1" stopColor="#0EA5E9" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
 const emptyStudentForm = {
   id: null,
   s_no: null,
@@ -115,7 +125,6 @@ const emptyStudentForm = {
   applying_employee: '',
   country: '',
   domain: '',
-  visa_type: '',
   active_status: 'Active',
   reason_remarks: '',
 };
@@ -123,7 +132,7 @@ const emptyStudentForm = {
 export default function App() {
   const todayIST = getTodayIST();
 
-  // Auth state
+  // Auth
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMode, setAuthMode] = useState('otp');
@@ -136,7 +145,7 @@ export default function App() {
   const [authErr, setAuthErr] = useState('');
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
-  // Navigation & data
+  // Data & Nav
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('summary');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -149,7 +158,7 @@ export default function App() {
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  // Filters & view
+  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [modeFilter, setModeFilter] = useState('ALL');
@@ -159,23 +168,10 @@ export default function App() {
   const [page, setPage] = useState(1);
 
   // Interviews filters
-  const [showAllDaysInterviews, setShowAllDaysInterviews] = useState(true);
+  const [dateFilterOn, setDateFilterOn] = useState(true);
   const [interviewDayFilter, setInterviewDayFilter] = useState(todayIST);
   const [pocFilter, setPocFilter] = useState('ALL');
   const [employeeFilter, setEmployeeFilter] = useState('ALL');
-
-  // Bulk WhatsApp state
-  const [bulkDate, setBulkDate] = useState(todayIST);
-  const [bulkText, setBulkText] = useState('');
-  const [bulkPreview, setBulkPreview] = useState([]);
-  const [insertingBulk, setInsertingBulk] = useState(false);
-
-  // Pulse AI drawer
-  const [pulseOpen, setPulseOpen] = useState(false);
-  const [pulseQuery, setPulseQuery] = useState('');
-  const [pulseAnswer, setPulseAnswer] = useState(
-    'Ask about POC counts, Uday vs Sandeep team, applying employees, or month/day interviews.'
-  );
 
   // Modals
   const [studentModalOpen, setStudentModalOpen] = useState(false);
@@ -187,31 +183,34 @@ export default function App() {
   const [savingOffer, setSavingOffer] = useState(false);
 
   const [interviewModalOpen, setInterviewModalOpen] = useState(false);
+  const [interviewModalMode, setInterviewModalMode] = useState('single'); // 'single' | 'bulk'
   const [interviewForm, setInterviewForm] = useState({
     candidate_id: null,
     candidate_name: '',
     company_client: '',
     role_title: '',
     interview_date: todayIST,
-    interview_time: '',
-    round_name: 'Round 1',
     poc_name: '',
     applying_employee: '',
     status: 'Scheduled',
   });
+  const [bulkDate, setBulkDate] = useState(todayIST);
+  const [bulkText, setBulkText] = useState('');
   const [savingInterview, setSavingInterview] = useState(false);
 
   const [selectedStudent, setSelectedStudent] = useState(null);
-
-  // Admin user creation (hidden via false &&)
-  const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserName, setNewUserName] = useState('');
-  const [newUserPassword, setNewUserPassword] = useState('');
-  const [newUserRole, setNewUserRole] = useState('employee');
-  const [creatingUser, setCreatingUser] = useState(false);
-  const [createUserMsg, setCreateUserMsg] = useState('');
-  const [createUserErr, setCreateUserErr] = useState('');
   const [roleUpdatingId, setRoleUpdatingId] = useState(null);
+
+  // Pulse AI (Clarification-first chat — never filters table)
+  const [pulseOpen, setPulseOpen] = useState(false);
+  const [pulseQuery, setPulseQuery] = useState('');
+  const [pulseContextCandidate, setPulseContextCandidate] = useState(null);
+  const [pulseMessages, setPulseMessages] = useState([
+    {
+      role: 'assistant',
+      text: 'Hi! Type a candidate name (e.g. MANJUR) — I will ask what exact detail you need (Applying employee, POC, specific date, or date range).',
+    },
+  ]);
 
   // Toasts
   const [simpleToast, setSimpleToast] = useState('');
@@ -222,7 +221,6 @@ export default function App() {
   const roleUpper = roleLower.toUpperCase();
   const isViewer = roleLower === 'viewer';
   const isSuperAdmin = roleLower === 'super_admin';
-  const canAddStudent = !isViewer;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
@@ -241,30 +239,30 @@ export default function App() {
 
   useEffect(() => {
     if (!session?.user) return;
-    const loginStampKey = `tracker_login_at_${session.user.id}`;
-    if (!sessionStorage.getItem(loginStampKey)) {
-      sessionStorage.setItem(loginStampKey, String(Date.now()));
-    }
-    let timeoutId;
-    const forceLogout = async () => {
-      sessionStorage.removeItem(loginStampKey);
+    const key = `tracker_login_at_${session.user.id}`;
+    if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, String(Date.now()));
+    let timer;
+    const logout = async () => {
+      sessionStorage.removeItem(key);
       await supabase.auth.signOut();
       setSession(null);
       setProfile(null);
       setAuthMsg('Session expired after 10 minutes. Please sign in again.');
     };
-    const resetTimer = () => {
-      clearTimeout(timeoutId);
-      const startedAt = Number(sessionStorage.getItem(loginStampKey) || Date.now());
-      const remaining = Math.min(IDLE_TIMEOUT_MS, Math.max(0, startedAt + IDLE_TIMEOUT_MS - Date.now()));
-      timeoutId = setTimeout(forceLogout, remaining);
+    const reset = () => {
+      clearTimeout(timer);
+      const started = Number(sessionStorage.getItem(key) || Date.now());
+      timer = setTimeout(logout, Math.min(IDLE_TIMEOUT_MS, Math.max(0, started + IDLE_TIMEOUT_MS - Date.now())));
     };
-    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    resetTimer();
+    ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((ev) =>
+      window.addEventListener(ev, reset, { passive: true })
+    );
+    reset();
     return () => {
-      clearTimeout(timeoutId);
-      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+      clearTimeout(timer);
+      ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((ev) =>
+        window.removeEventListener(ev, reset)
+      );
     };
   }, [session]);
 
@@ -331,13 +329,12 @@ export default function App() {
       setActivityLogs(logRes.data || []);
       if (!allProfRes.error) setProfilesList(allProfRes.data || []);
     } catch (err) {
-      setDataError(err.message || 'Failed to load dashboard data.');
+      setDataError(err.message || 'Failed to load data.');
     } finally {
       setDataLoading(false);
     }
   }
 
-  // Auth handlers
   async function handleOtpLogin(e) {
     e.preventDefault();
     setAuthErr('');
@@ -399,12 +396,10 @@ export default function App() {
       const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: {
-          data: { full_name: fullName.trim() || email.trim().split('@')[0], role: 'viewer' },
-        },
+        options: { data: { full_name: fullName.trim() || email.trim().split('@')[0], role: 'viewer' } },
       });
       if (error) throw error;
-      setAuthMsg('Viewer account created. Check your email if confirmation is enabled, then sign in.');
+      setAuthMsg('Viewer account created. Check your email if confirmation is enabled.');
       setAuthMode('password');
     } catch (err) {
       setAuthErr(err.message);
@@ -433,7 +428,6 @@ export default function App() {
       applying_employee: student.applying_employee || '',
       country: student.country || '',
       domain: student.domain || '',
-      visa_type: student.visa_type || '',
       active_status: student.active_status || 'Active',
       reason_remarks: student.reason_remarks || '',
     });
@@ -444,7 +438,6 @@ export default function App() {
     e.preventDefault();
     if (isViewer) return;
     setSavingStudent(true);
-    setDataError('');
     try {
       const nextPoc = studentForm.poc_name === 'Pending Assignment' ? null : studentForm.poc_name;
       const payload = {
@@ -455,7 +448,6 @@ export default function App() {
         applying_employee: studentForm.applying_employee.trim() || null,
         country: studentForm.country.trim() || null,
         domain: studentForm.domain.trim() || null,
-        visa_type: studentForm.visa_type.trim() || null,
         active_status: studentForm.active_status,
         reason_remarks: studentForm.reason_remarks.trim() || null,
       };
@@ -466,21 +458,18 @@ export default function App() {
         if ((prev?.poc_name || null) !== (nextPoc || null)) {
           await logPocChange(payload, prev?.poc_name, nextPoc);
         }
-        await logActivity('student_updated', `Updated student ${payload.candidate_name}`);
+        await logActivity('student_updated', `Updated ${payload.candidate_name}`);
         showToast(`Updated ${payload.candidate_name}`);
       } else {
-        const { error } = await supabase.from('candidates').insert({
-          ...payload,
-          s_no: studentForm.s_no || candidates.length + 1,
-        });
+        const { error } = await supabase.from('candidates').insert({ ...payload, s_no: studentForm.s_no || candidates.length + 1 });
         if (error) throw error;
-        await logActivity('student_added', `Added student ${payload.candidate_name} (${payload.team})`);
+        await logActivity('student_added', `Added ${payload.candidate_name}`);
         showToast(`Added ${payload.candidate_name}`);
       }
       setStudentModalOpen(false);
       await fetchAllData(session.user);
     } catch (err) {
-      setDataError(err.message || 'Failed to save student.');
+      setDataError(err.message);
     } finally {
       setSavingStudent(false);
     }
@@ -491,20 +480,15 @@ export default function App() {
     if (isViewer) return;
     const prevStatus = student.active_status || 'Active';
     if (prevStatus === nextStatus) return;
-
     const { error } = await supabase.from('candidates').update({ active_status: nextStatus }).eq('id', student.id);
     if (error) return setDataError(error.message);
-
     setCandidates((prev) => prev.map((c) => (c.id === student.id ? { ...c, active_status: nextStatus } : c)));
     await logActivity('status_changed', `${student.candidate_name}: ${prevStatus} -> ${nextStatus}`);
-
     showUndoToast({
       message: `Updated ${student.candidate_name} Status to ${nextStatus}`,
       onUndo: async () => {
         await supabase.from('candidates').update({ active_status: prevStatus }).eq('id', student.id);
         setCandidates((prev) => prev.map((c) => (c.id === student.id ? { ...c, active_status: prevStatus } : c)));
-        await logActivity('status_reverted', `Reverted ${student.candidate_name} Status to ${prevStatus}`);
-        showToast(`Reverted ${student.candidate_name} Status to ${prevStatus}`);
       },
     });
   }
@@ -533,71 +517,39 @@ export default function App() {
       const existing = offers.find(
         (o) => o.candidate_id === student.id || (o.candidate_name || '').toLowerCase() === (student.candidate_name || '').toLowerCase()
       );
-      const prevStatus = existing?.status || 'None';
-      let savedId = existing?.id;
-
       if (existing?.id) {
-        const { error } = await supabase
-          .from('offers')
-          .update({
-            status: offerForm.status,
-            company_client: offerForm.company_client.trim() || null,
-            role_title: offerForm.role_title.trim() || null,
-            notes: offerForm.notes.trim() || null,
-          })
-          .eq('id', existing.id);
+        const { error } = await supabase.from('offers').update({ ...offerForm }).eq('id', existing.id);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase
-          .from('offers')
-          .insert({
-            candidate_id: student.id,
-            candidate_name: student.candidate_name,
-            team: student.team,
-            poc_name: student.poc_name,
-            status: offerForm.status,
-            company_client: offerForm.company_client.trim() || null,
-            role_title: offerForm.role_title.trim() || null,
-            notes: offerForm.notes.trim() || null,
-          })
-          .select('id')
-          .single();
+        const { error } = await supabase.from('offers').insert({
+          candidate_id: student.id,
+          candidate_name: student.candidate_name,
+          team: student.team,
+          poc_name: student.poc_name,
+          ...offerForm,
+        });
         if (error) throw error;
-        savedId = data?.id;
       }
-
-      await logActivity('offer_updated', `${student.candidate_name} offer: ${prevStatus} -> ${offerForm.status}`);
+      await logActivity('offer_updated', `${student.candidate_name} offer: ${offerForm.status}`);
       setOfferModalStudent(null);
       await fetchAllData(session.user);
-
-      showUndoToast({
-        message: `Updated ${student.candidate_name} Offer Status to ${offerForm.status}`,
-        onUndo: async () => {
-          if (existing?.id) {
-            await supabase.from('offers').update({ status: prevStatus }).eq('id', existing.id);
-          } else if (savedId) {
-            await supabase.from('offers').delete().eq('id', savedId);
-          }
-          await logActivity('offer_reverted', `Reverted ${student.candidate_name} offer to ${prevStatus}`);
-          await fetchAllData(session.user);
-          showToast(`Reverted ${student.candidate_name} Offer Status to ${prevStatus}`);
-        },
-      });
+      showToast(`Saved offer for ${student.candidate_name}`);
     } finally {
       setSavingOffer(false);
     }
   }
 
-  function openInterviewModal(student = null) {
+  function openInterviewModal(student = null, mode = 'single') {
     if (isViewer) return;
+    setInterviewModalMode(mode);
+    setBulkDate(interviewDayFilter || todayIST);
+    setBulkText('');
     setInterviewForm({
       candidate_id: student?.id || null,
       candidate_name: student?.candidate_name || '',
       company_client: '',
       role_title: '',
       interview_date: interviewDayFilter || todayIST,
-      interview_time: '',
-      round_name: 'Round 1',
       poc_name: student?.poc_name || '',
       applying_employee: student?.applying_employee || '',
       status: 'Scheduled',
@@ -610,79 +562,36 @@ export default function App() {
     if (isViewer) return;
     setSavingInterview(true);
     try {
-      const { error } = await supabase.from('interviews').insert({
-        ...interviewForm,
-        interview_date: interviewForm.interview_date || todayIST,
-      });
-      if (error) throw error;
-      await logActivity('interview_added', `${interviewForm.candidate_name} (${interviewForm.interview_date})`);
+      if (interviewModalMode === 'bulk') {
+        const parsed = parseWhatsAppLines(bulkText, bulkDate || todayIST);
+        if (!parsed.length) return;
+        const rows = parsed.map((r) => ({
+          candidate_name: r.candidate_name,
+          company_client: r.company_client,
+          interview_date: r.interview_date,
+          status: 'Scheduled',
+        }));
+        const { error } = await supabase.from('interviews').insert(rows);
+        if (error) throw error;
+        await logActivity('bulk_interviews_added', `Added ${rows.length} interviews for ${bulkDate}`);
+        setInterviewDayFilter(bulkDate);
+        setDateFilterOn(true);
+        showToast(`Added ${rows.length} interviews to ${bulkDate}`);
+      } else {
+        const targetDate = interviewForm.interview_date || todayIST;
+        const { error } = await supabase.from('interviews').insert({ ...interviewForm, interview_date: targetDate });
+        if (error) throw error;
+        await logActivity('interview_added', `${interviewForm.candidate_name} (${targetDate})`);
+        setInterviewDayFilter(targetDate);
+        setDateFilterOn(true);
+        showToast(`Added interview for ${interviewForm.candidate_name}`);
+      }
       setInterviewModalOpen(false);
       await fetchAllData(session.user);
-      showToast(`Added interview for ${interviewForm.candidate_name}`);
-    } finally {
-      setSavingInterview(false);
-    }
-  }
-
-  async function handleBulkWhatsAppInsert() {
-    if (!isSuperAdmin) return showToast('Only super_admin can bulk insert.');
-    if (!bulkPreview.length) return showToast('Click Preview first.');
-    setInsertingBulk(true);
-    try {
-      const rows = bulkPreview.map((r) => ({
-        candidate_name: r.candidate_name,
-        company_client: r.company_client,
-        interview_date: r.interview_date || bulkDate || todayIST,
-        status: 'Scheduled',
-      }));
-      const { error } = await supabase.from('interviews').insert(rows);
-      if (error) throw error;
-      await logActivity('bulk_whatsapp_insert', `Inserted ${rows.length} interviews`);
-      setBulkText('');
-      setBulkPreview([]);
-      await fetchAllData(session.user);
-      showToast(`Inserted ${rows.length} interviews.`);
     } catch (err) {
       setDataError(err.message);
     } finally {
-      setInsertingBulk(false);
-    }
-  }
-
-  async function handleCreateUser(e) {
-    e.preventDefault();
-    setCreateUserMsg('');
-    setCreateUserErr('');
-    if (!adminCreateUserUrl) {
-      setCreateUserErr('Edge Function disabled. Ask user to Sign Up (Viewer) and update role in profiles.');
-      return;
-    }
-    setCreatingUser(true);
-    try {
-      const res = await fetch(adminCreateUserUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session?.access_token || ''}`,
-        },
-        body: JSON.stringify({
-          email: newUserEmail.trim(),
-          full_name: newUserName.trim(),
-          password: newUserPassword || undefined,
-          role: newUserRole,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to create user.');
-      setCreateUserMsg(`Created/invited ${newUserEmail.trim()} as ${newUserRole}.`);
-      setNewUserEmail('');
-      setNewUserName('');
-      setNewUserPassword('');
-      await fetchAllData(session.user);
-    } catch (err) {
-      setCreateUserErr(err.message);
-    } finally {
-      setCreatingUser(false);
+      setSavingInterview(false);
     }
   }
 
@@ -693,91 +602,101 @@ export default function App() {
       const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
       if (error) throw error;
       setProfilesList((prev) => prev.map((p) => (p.id === userId ? { ...p, role } : p)));
-      await logActivity('role_updated', `Updated user ${userId} to ${role}`);
       showToast('Updated user role');
     } finally {
       setRoleUpdatingId(null);
     }
   }
 
-  const metrics = useMemo(() => {
-    const totalStudents = candidates.length;
-    const norm = (s) => (s || '').toLowerCase();
-    const activeStudents = candidates.filter((c) => norm(c.active_status) === 'active');
-    const pauseCount = candidates.filter((c) => norm(c.active_status) === 'pause').length;
-    const inactiveCount = candidates.filter((c) => norm(c.active_status) === 'inactive').length;
+  function shiftInterviewDate(days) {
+    const base = new Date(`${interviewDayFilter || todayIST}T00:00:00`);
+    base.setDate(base.getDate() + days);
+    setInterviewDayFilter(base.toISOString().slice(0, 10));
+    setDateFilterOn(true);
+  }
 
+  // Clarification-first Pulse AI (never filters table)
+  function runPulseQuery() {
+    const raw = pulseQuery.trim();
+    if (!raw) return;
+    const q = raw.toLowerCase();
+    let reply = '';
+
+    const matched = candidates.find((c) => (c.candidate_name || '').toLowerCase().includes(q));
+    if (matched && q.length >= 2 && !q.includes('apply') && !q.includes('poc') && !/\d{4}-\d{2}-\d{2}/.test(q)) {
+      setPulseContextCandidate(matched);
+      reply = `Found ${matched.candidate_name}. Please specify what you want:\n1. Applying employee\n2. Current POC\n3. Interview on a date (e.g. 2026-12-22)\n4. Interviews in a date range (e.g. 2026-12-01 to 2026-12-22)\n5. Offer & POC history`;
+    } else if (pulseContextCandidate) {
+      const c = pulseContextCandidate;
+      const key = (c.candidate_name || '').trim().toLowerCase();
+      const cInts = interviews.filter((i) => (i.candidate_name || '').trim().toLowerCase() === key);
+      const dates = raw.match(/\d{4}-\d{2}-\d{2}/g);
+
+      if (dates && dates.length === 2) {
+        const [start, end] = dates.sort();
+        const found = cInts.filter((i) => i.interview_date >= start && i.interview_date <= end);
+        reply = found.length
+          ? `${c.candidate_name} interviews (${start} to ${end}): ${found.length}\n${found.map((x) => `${x.interview_date} (${x.company_client || '-'})`).join('\n')}`
+          : `NO interviews for ${c.candidate_name} between ${start} and ${end}.`;
+      } else if (dates && dates.length === 1) {
+        const dt = dates[0];
+        const found = cInts.filter((i) => i.interview_date === dt);
+        reply = found.length
+          ? `YES, ${c.candidate_name} has ${found.length} interview(s) on ${dt}: ${found.map((x) => x.company_client || '-').join(', ')}.`
+          : `NO interview for ${c.candidate_name} on ${dt}.`;
+      } else if (q.includes('apply') || q.includes('employee') || q === '1') {
+        reply = `${c.candidate_name} — Applying Employee: ${c.applying_employee || 'Not assigned'} (${c.team || '-'}, ${c.applying_mode || '-'}).`;
+      } else if (q.includes('poc') || q === '2') {
+        reply = `${c.candidate_name} — Current POC: ${c.poc_name || 'Pending Assignment'}.`;
+      } else if (q.includes('offer') || q.includes('history') || q === '5') {
+        const cOff = offers.filter((o) => o.candidate_id === c.id || (o.candidate_name || '').toLowerCase() === key);
+        const cHist = pocHistory.filter((h) => h.candidate_id === c.id || (h.candidate_name || '').toLowerCase() === key);
+        reply = `Offers: ${cOff.length ? cOff.map((o) => o.status).join(', ') : 'None'}\nPOC History: ${cHist.length ? cHist.slice(0, 4).map((h) => `${h.old_poc} -> ${h.new_poc}`).join(' | ') : 'No changes logged'}`;
+      } else {
+        reply = `For ${c.candidate_name}, ask: "applying", "poc", a date (YYYY-MM-DD), a range, or "history".`;
+      }
+    } else if (q.includes('today')) {
+      reply = `Today (${todayIST}) interviews: ${metrics.todayInterviewCount}`;
+    } else if (q.includes('team')) {
+      reply = `Uday Team: ${metrics.udayTotal} | Sandeep Team: ${metrics.sandeepTotal}`;
+    } else {
+      reply = `Type a candidate name first (e.g. MANJUR), or ask about "today" / "team".`;
+    }
+
+    setPulseMessages((prev) => [...prev, { role: 'user', text: raw }, { role: 'assistant', text: reply }]);
+    setPulseQuery('');
+  }
+
+  const metrics = useMemo(() => {
+    const total = candidates.length;
+    const norm = (s) => (s || '').toLowerCase();
+    const activeCount = candidates.filter((c) => norm(c.active_status) === 'active').length;
     const udayTotal = candidates.filter((c) => norm(c.team).includes('uday')).length;
     const sandeepTotal = candidates.filter((c) => norm(c.team).includes('sandeep')).length;
-
-    const autoApplyList = candidates.filter((c) => norm(c.applying_mode).includes('auto'));
-    const udayAutoApply = autoApplyList.filter((c) => norm(c.team).includes('uday')).length;
-    const sandeepAutoApply = autoApplyList.filter((c) => norm(c.team).includes('sandeep')).length;
-
-    const manualCount = candidates.filter((c) => norm(c.applying_mode) === 'manual').length;
-    const assigningCount = candidates.filter((c) => norm(c.applying_mode).includes('assign')).length;
-
-    const totalOffers = offers.length;
-    const acceptedOffers = offers.filter((o) => ['accepted', 'joined'].includes(norm(o.status))).length;
-
-    const pocSet = new Set(
-      candidates
-        .map((c) => (c.poc_name || '').trim())
-        .filter((p) => p && norm(p) !== 'pending assignment' && norm(p) !== 'student side applying')
-    );
+    const autoCount = candidates.filter((c) => norm(c.applying_mode).includes('auto')).length;
+    const pocSet = new Set(candidates.map((c) => (c.poc_name || '').trim()).filter((p) => p && norm(p) !== 'pending assignment'));
     const todayInterviewCount = interviews.filter((i) => i.interview_date === todayIST).length;
 
     const teamMap = {};
-    candidates.forEach((c) => {
-      const k = c.team || 'Other';
-      teamMap[k] = (teamMap[k] || 0) + 1;
-    });
-    const teamChartData = Object.entries(teamMap).map(([name, value]) => ({ name, value }));
-
     const modeMap = {};
     candidates.forEach((c) => {
-      const k = c.applying_mode || 'Other';
-      modeMap[k] = (modeMap[k] || 0) + 1;
+      teamMap[c.team || 'Other'] = (teamMap[c.team || 'Other'] || 0) + 1;
+      modeMap[c.applying_mode || 'Other'] = (modeMap[c.applying_mode || 'Other'] || 0) + 1;
     });
-    const modeChartData = Object.entries(modeMap).map(([name, value]) => ({
-      name,
-      value,
-      label: `${value} (${pct(value, totalStudents)}%)`,
-    }));
-
     return {
-      totalStudents,
-      activeCount: activeStudents.length,
-      pauseCount,
-      inactiveCount,
+      total,
+      activeCount,
       udayTotal,
       sandeepTotal,
-      autoApplyCount: autoApplyList.length,
-      autoApplyPercent: pct(autoApplyList.length, totalStudents),
-      udayAutoApply,
-      sandeepAutoApply,
-      manualCount,
-      assigningCount,
-      totalOffers,
-      acceptedOffers,
-      acceptedPercent: pct(acceptedOffers, totalOffers),
+      autoCount,
+      autoPct: pct(autoCount, total),
       pocCount: pocSet.size,
       todayInterviewCount,
-      teamChartData,
-      modeChartData,
+      totalOffers: offers.length,
+      teamData: Object.entries(teamMap).map(([name, value]) => ({ name, value })),
+      modeData: Object.entries(modeMap).map(([name, value]) => ({ name, value, label: `${value} (${pct(value, total)}%)` })),
     };
-  }, [candidates, offers, interviews, todayIST]);
-
-  const interviewsByName = useMemo(() => {
-    const map = {};
-    interviews.forEach((item) => {
-      const key = (item.candidate_name || '').trim().toLowerCase();
-      if (!key) return;
-      if (!map[key]) map[key] = [];
-      if (item.interview_date) map[key].push(item.interview_date);
-    });
-    return map;
-  }, [interviews]);
+  }, [candidates, interviews, offers, todayIST]);
 
   const pocOptions = useMemo(() => {
     const s = new Set(candidates.map((c) => (c.poc_name || '').trim()).filter((p) => p && p !== 'Pending Assignment'));
@@ -789,127 +708,52 @@ export default function App() {
     return ['ALL', ...Array.from(s).sort()];
   }, [candidates]);
 
-  const offerByStudentKey = useMemo(() => {
-    const map = {};
-    offers.forEach((o) => {
-      if (o.candidate_id) map[`id:${o.candidate_id}`] = o;
-      if (o.candidate_name) map[`name:${o.candidate_name.toLowerCase()}`] = o;
-    });
-    return map;
-  }, [offers]);
-
-  const interviewAgg = useMemo(() => {
-    const pocMap = {};
-    const empMap = {};
-    interviews.forEach((item) => {
-      const key = item.candidate_id ? `id:${item.candidate_id}` : `name:${(item.candidate_name || '').toLowerCase()}`;
-      const poc = (item.poc_name || '').trim() || 'Unassigned';
-      if (!pocMap[poc]) pocMap[poc] = { poc, today: 0, total: 0, completed: 0 };
-      pocMap[poc].total += 1;
-      if (item.interview_date === todayIST) pocMap[poc].today += 1;
-      if ((item.status || '').toLowerCase() === 'completed') pocMap[poc].completed += 1;
-
-      const emp = (item.applying_employee || '').trim() || 'Unassigned';
-      if (!empMap[emp]) empMap[emp] = { employee: emp, today: 0, total: 0, completed: 0, keys: new Set() };
-      empMap[emp].total += 1;
-      if (item.interview_date === todayIST) empMap[emp].today += 1;
-      if ((item.status || '').toLowerCase() === 'completed') empMap[emp].completed += 1;
-      empMap[emp].keys.add(key);
-    });
-    return {
-      pocRows: Object.values(pocMap).sort((a, b) => b.total - a.total),
-      empRows: Object.values(empMap).map((r) => ({ ...r, students: r.keys.size })).sort((a, b) => b.total - a.total),
-    };
-  }, [interviews, todayIST]);
-
   const filteredCandidates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return candidates.filter((c) => {
       if (teamFilter !== 'ALL' && c.team !== teamFilter) return false;
       if (modeFilter !== 'ALL' && c.applying_mode !== modeFilter) return false;
       if (statusFilter !== 'ALL' && (c.active_status || '').toLowerCase() !== statusFilter.toLowerCase()) return false;
-      if (pendingOnly) {
-        const poc = (c.poc_name || '').trim().toLowerCase();
-        if (poc && poc !== 'pending assignment') return false;
-      }
+      if (pendingOnly && (c.poc_name || '').trim() && (c.poc_name || '').trim().toLowerCase() !== 'pending assignment') return false;
       if (!q) return true;
-      return (
-        (c.candidate_name || '').toLowerCase().includes(q) ||
-        (c.poc_name || '').toLowerCase().includes(q) ||
-        (c.domain || '').toLowerCase().includes(q) ||
-        (c.country || '').toLowerCase().includes(q)
-      );
+      return (c.candidate_name || '').toLowerCase().includes(q) || (c.poc_name || '').toLowerCase().includes(q);
     });
   }, [candidates, searchQuery, teamFilter, modeFilter, statusFilter, pendingOnly]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCandidates.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pagedCandidates = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredCandidates.slice(start, start + PAGE_SIZE);
-  }, [filteredCandidates, safePage]);
+  const pagedCandidates = filteredCandidates.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const filteredInterviews = useMemo(() => {
-    return interviews.filter((item) => {
-      if (!showAllDaysInterviews && interviewDayFilter && item.interview_date !== interviewDayFilter) return false;
-      if (pocFilter !== 'ALL' && (item.poc_name || '') !== pocFilter) return false;
-      if (employeeFilter !== 'ALL' && (item.applying_employee || '') !== employeeFilter) return false;
+    return interviews.filter((i) => {
+      if (dateFilterOn && interviewDayFilter && i.interview_date !== interviewDayFilter) return false;
+      if (pocFilter !== 'ALL' && (i.poc_name || '') !== pocFilter) return false;
+      if (employeeFilter !== 'ALL' && (i.applying_employee || '') !== employeeFilter) return false;
       return true;
     });
-  }, [interviews, showAllDaysInterviews, interviewDayFilter, pocFilter, employeeFilter]);
+  }, [interviews, dateFilterOn, interviewDayFilter, pocFilter, employeeFilter]);
 
-  function runPulseQuery() {
-    const q = pulseQuery.trim().toLowerCase();
-    if (!q) return;
-    if (q.includes('team') || q.includes('uday') || q.includes('sandeep')) {
-      const lead = metrics.udayTotal === metrics.sandeepTotal ? 'Tie' : metrics.udayTotal > metrics.sandeepTotal ? 'Uday Team' : 'Sandeep Team';
-      setPulseAnswer(`Uday: ${metrics.udayTotal} | Sandeep: ${metrics.sandeepTotal} | Leading: ${lead}.`);
-      return;
-    }
-    if (q.includes('today')) {
-      setPulseAnswer(`Today (${todayIST}) interviews: ${metrics.todayInterviewCount}.`);
-      return;
-    }
-    if (q.includes('month')) {
-      const map = {};
-      interviews.forEach((i) => {
-        const m = (i.interview_date || '').slice(0, 7) || 'Unknown';
-        map[m] = (map[m] || 0) + 1;
-      });
-      const summary = Object.entries(map).slice(0, 5).map(([k, v]) => `${k}: ${v}`).join(' · ');
-      setPulseAnswer(summary || 'No monthly interview data.');
-      return;
-    }
-    setPulseAnswer(`Students: ${metrics.totalStudents} (${metrics.activeCount} Active), Interviews: ${interviews.length}, Offers: ${metrics.totalOffers}, POCs: ${metrics.pocCount}.`);
-  }
-
-  if (authLoading) {
-    return <div className="min-h-screen flex items-center justify-center bg-gray-950 text-zinc-200">Loading...</div>;
-  }
+  if (authLoading) return <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600">Loading...</div>;
 
   if (!session) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-950 via-purple-950 to-fuchsia-950 p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 border border-purple-100">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-indigo-50/40 to-sky-50 p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8">
           <div className="flex items-center gap-3 mb-6">
-            <div className="h-11 w-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white flex items-center justify-center">
-              <ShieldCheck size={22} />
-            </div>
+            <PulseGridLogo size={38} />
             <div>
-              <h1 className="text-xl font-bold text-zinc-900">US Candidates Tracker</h1>
-              <p className="text-xs text-zinc-500">
-                Active Students &amp; Offers Overview ({metrics.activeCount} Active · {metrics.totalOffers} Offers)
-              </p>
+              <h1 className="text-xl font-bold text-slate-900">PulseGrid</h1>
+              <p className="text-xs text-slate-500">US Candidates &amp; Interviews Command</p>
             </div>
           </div>
 
-          <div className="flex rounded-lg bg-zinc-100 p-1 mb-5">
+          <div className="flex rounded-lg bg-slate-100 p-1 mb-5">
             {['otp', 'password', 'signup'].map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => { setAuthMode(m); setOtpStep(false); setAuthErr(''); setAuthMsg(''); }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-md ${authMode === m ? 'bg-white shadow-sm' : 'text-zinc-600'}`}
+                className={`flex-1 py-2 text-xs font-semibold rounded-md ${authMode === m ? 'bg-white shadow-sm text-indigo-700' : 'text-slate-600'}`}
               >
                 {m === 'signup' ? 'Sign Up (Viewer)' : m === 'otp' ? 'Email OTP' : 'Password'}
               </button>
@@ -917,36 +761,27 @@ export default function App() {
           </div>
 
           {authMode === 'otp' && (
-            <form onSubmit={otpStep ? handleVerifyOtp : handleOtpLogin} className="space-y-4">
-              <input type="email" required disabled={otpStep} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm disabled:bg-zinc-100" />
-              {otpStep && <input type="text" required value={otpCode} onChange={(e) => setOtpCode(e.target.value)} placeholder="6-digit OTP" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm tracking-widest" />}
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-medium">
-                {submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}
-              </button>
+            <form onSubmit={otpStep ? handleVerifyOtp : handleOtpLogin} className="space-y-3">
+              <input type="email" required disabled={otpStep} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              {otpStep && <input type="text" required value={otpCode} onChange={(e) => setOtpCode(e.target.value)} placeholder="6-digit OTP" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tracking-widest" />}
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">{submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}</button>
             </form>
           )}
-
           {authMode === 'password' && (
-            <form onSubmit={handlePasswordLogin} className="space-y-4">
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm" />
-              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm" />
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-medium">
-                {submittingAuth ? 'Signing in...' : 'Sign In'}
-              </button>
+            <form onSubmit={handlePasswordLogin} className="space-y-3">
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">{submittingAuth ? 'Signing in...' : 'Sign In'}</button>
             </form>
           )}
-
           {authMode === 'signup' && (
-            <form onSubmit={handleViewerSignup} className="space-y-4">
-              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm" />
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm" />
-              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 chars)" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm" />
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-medium">
-                {submittingAuth ? 'Creating...' : 'Create Viewer Account'}
-              </button>
+            <form onSubmit={handleViewerSignup} className="space-y-3">
+              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 chars)" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">{submittingAuth ? 'Creating...' : 'Create Viewer Account'}</button>
             </form>
           )}
-
           {authMsg && <p className="mt-3 text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{authMsg}</p>}
           {authErr && <p className="mt-3 text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{authErr}</p>}
         </div>
@@ -957,27 +792,27 @@ export default function App() {
   const navItems = [
     { id: 'summary', label: 'Summary', icon: LayoutDashboard },
     { id: 'students', label: `Students (${candidates.length})`, icon: Users },
+    { id: 'interviews', label: `Interviews (${interviews.length})`, icon: CalendarCheck },
     { id: 'pocs', label: 'POC & Daily', icon: PhoneCall },
     { id: 'employees', label: 'Applied By', icon: Briefcase },
-    { id: 'interviews', label: `Interviews (${interviews.length})`, icon: CalendarCheck },
     { id: 'offers', label: `Offers (${offers.length})`, icon: Award },
     { id: 'poc_history', label: `POC History (${pocHistory.length})`, icon: History },
-    ...(isSuperAdmin ? [{ id: 'bulk_whatsapp', label: 'Bulk WhatsApp', icon: MessageSquarePlus }] : []),
     { id: 'logs', label: 'Activity Logs', icon: History },
     ...(isSuperAdmin ? [{ id: 'users', label: 'Users & Accounts', icon: UserCog }] : []),
   ];
 
   return (
-    <div className="min-h-screen flex bg-zinc-100 text-zinc-900">
-      <aside className={`fixed inset-y-0 left-0 z-30 w-64 bg-gray-950 text-zinc-200 flex flex-col transition-transform lg:translate-x-0 lg:static ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="p-5 border-b border-zinc-800 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-bold text-white">US Candidates Tracker</h2>
-            <span className="inline-block mt-1 px-2.5 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-400/30">
-              {roleUpper}
-            </span>
+    <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900">
+      <aside className={`fixed inset-y-0 left-0 z-30 w-64 bg-[#0F172A] text-slate-200 flex flex-col transition-transform lg:translate-x-0 lg:static ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <PulseGridLogo size={30} />
+            <div>
+              <div className="text-sm font-bold text-white leading-tight">PulseGrid</div>
+              <span className="text-[10px] font-semibold uppercase text-sky-300">{roleUpper}</span>
+            </div>
           </div>
-          <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-zinc-400"><X size={20} /></button>
+          <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-slate-400"><X size={18} /></button>
         </div>
 
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
@@ -989,22 +824,17 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition ${active ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white' : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'}`}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition ${active ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
               >
-                <Icon size={18} />
-                {item.label}
+                <Icon size={17} /> {item.label}
               </button>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-800">
-          <div className="text-xs text-zinc-400 truncate mb-2">{session.user.email}</div>
-          <button
-            type="button"
-            onClick={async () => { await supabase.auth.signOut(); setSession(null); }}
-            className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-zinc-900 hover:bg-rose-600 text-xs font-medium"
-          >
+        <div className="p-4 border-t border-slate-800">
+          <div className="text-xs text-slate-400 truncate mb-2">{session.user.email}</div>
+          <button type="button" onClick={async () => { await supabase.auth.signOut(); setSession(null); }} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-800 hover:bg-rose-600 text-xs font-medium">
             <LogOut size={14} /> Logout
           </button>
         </div>
@@ -1012,125 +842,86 @@ export default function App() {
 
       <div className="flex-1 flex flex-col min-w-0">
         {undoToast && (
-          <div className="sticky top-0 z-40 bg-gray-950 text-white px-4 lg:px-6 py-2.5 flex items-center justify-between gap-4 border-b border-fuchsia-500/40">
-            <span className="text-xs sm:text-sm font-medium">{undoToast.message}</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const fn = undoToast.onUndo;
-                  if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-                  setUndoToast(null);
-                  await fn();
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-fuchsia-600 hover:bg-fuchsia-500 text-xs font-semibold"
-              >
-                <Undo2 size={13} /> Undo
-              </button>
-              <button type="button" onClick={() => { if (undoTimerRef.current) clearTimeout(undoTimerRef.current); setUndoToast(null); }} className="p-1 text-zinc-400 hover:text-white">
-                <X size={15} />
-              </button>
+          <div className="sticky top-0 z-40 bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
+            <span>{undoToast.message}</span>
+            <div className="flex gap-2">
+              <button type="button" onClick={async () => { const fn = undoToast.onUndo; clearTimeout(undoTimerRef.current); setUndoToast(null); await fn(); }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-indigo-500 font-semibold"><Undo2 size={12} /> Undo</button>
+              <button type="button" onClick={() => setUndoToast(null)}><X size={14} /></button>
             </div>
           </div>
         )}
 
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-zinc-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden p-1.5 rounded-md border border-zinc-200"><Menu size={18} /></button>
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold text-zinc-900 capitalize truncate">{activeTab.replace('_', ' ')}</h1>
-              <p className="text-xs text-zinc-500 truncate">
-                Active Students &amp; Offers Overview ({metrics.activeCount} Active · {metrics.totalOffers} Offers)
-              </p>
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden p-1.5 rounded border border-slate-200"><Menu size={18} /></button>
+            <div>
+              <h1 className="text-base font-bold capitalize">{activeTab.replace('_', ' ')}</h1>
+              <p className="text-xs text-slate-500">{metrics.activeCount} Active · {metrics.todayInterviewCount} Today Interviews · {metrics.totalOffers} Offers</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {canAddStudent && (
-              <button type="button" onClick={openAddStudentModal} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-semibold">
-                <Plus size={15} /> Add Student
+          <div className="flex items-center gap-2">
+            {!isViewer && (
+              <button type="button" onClick={openAddStudentModal} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">
+                <Plus size={14} /> Add Student
               </button>
             )}
-            <button type="button" onClick={() => fetchAllData(session.user)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-medium">
-              <RefreshCw size={14} className={dataLoading ? 'animate-spin' : ''} /> Refresh
+            <button type="button" onClick={() => fetchAllData(session.user)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
+              <RefreshCw size={13} className={dataLoading ? 'animate-spin' : ''} /> Refresh
             </button>
             {activeTab === 'students' && (
-              <button type="button" onClick={() => exportToCSV(filteredCandidates, 'us_students_filtered.csv')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-200 bg-white text-xs font-medium">
-                <Download size={14} /> CSV
+              <button type="button" onClick={() => exportToCSV(filteredCandidates, 'pulsegrid_students.csv')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
+                <Download size={13} /> CSV
               </button>
             )}
           </div>
         </header>
 
-        <main className="p-4 lg:p-6 space-y-6 flex-1">
-          {simpleToast && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">{simpleToast}</div>}
-          {dataError && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">{dataError}</div>}
+        <main className="p-4 lg:p-6 space-y-5 flex-1">
+          {simpleToast && <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">{simpleToast}</div>}
+          {dataError && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">{dataError}</div>}
 
           {activeTab === 'summary' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-                <div className="rounded-xl p-4 text-white bg-gradient-to-br from-violet-600 to-indigo-700 shadow-md">
-                  <div className="flex items-center justify-between text-xs"><span className="font-semibold uppercase">Active Students</span><span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">Total</span></div>
-                  <div className="text-3xl font-bold mt-2">{metrics.activeCount}</div>
-                  <div className="text-xs text-violet-100 mt-1.5">Uday {metrics.udayTotal} vs Sandeep {metrics.sandeepTotal}</div>
-                </div>
-                <div className="rounded-xl p-4 text-white bg-gradient-to-br from-fuchsia-600 to-purple-700 shadow-md">
-                  <div className="flex items-center justify-between text-xs"><span className="font-semibold uppercase">Auto-Apply</span><span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">{metrics.autoApplyPercent}%</span></div>
-                  <div className="text-3xl font-bold mt-2">{metrics.autoApplyCount} of {metrics.totalStudents}</div>
-                  <div className="text-xs text-fuchsia-100 mt-1.5">Uday {metrics.udayAutoApply} · Sandeep {metrics.sandeepAutoApply}</div>
-                </div>
-                <div className="rounded-xl p-4 text-white bg-gradient-to-br from-sky-600 to-blue-700 shadow-md">
-                  <div className="flex items-center justify-between text-xs"><span className="font-semibold uppercase">Manual &amp; Assigning</span><span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">Mode</span></div>
-                  <div className="text-3xl font-bold mt-2">{metrics.manualCount + metrics.assigningCount}</div>
-                  <div className="text-xs text-sky-100 mt-1.5">{metrics.manualCount} Manual · {metrics.assigningCount} Assigning</div>
-                </div>
-                <div className="rounded-xl p-4 text-white bg-gradient-to-br from-emerald-600 to-teal-700 shadow-md">
-                  <div className="flex items-center justify-between text-xs"><span className="font-semibold uppercase">Total Offers</span><span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">{metrics.acceptedPercent}%</span></div>
-                  <div className="text-3xl font-bold mt-2">{metrics.totalOffers}</div>
-                  <div className="text-xs text-emerald-100 mt-1.5">{metrics.acceptedOffers} Accepted / Joined ({metrics.acceptedPercent}%)</div>
-                </div>
-                <div className="rounded-xl p-4 text-white bg-gradient-to-br from-amber-500 to-orange-600 shadow-md">
-                  <div className="flex items-center justify-between text-xs"><span className="font-semibold uppercase">Pause &amp; Inactive</span><span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px]">Status</span></div>
-                  <div className="text-3xl font-bold mt-2">{metrics.pauseCount + metrics.inactiveCount}</div>
-                  <div className="text-xs text-amber-100 mt-1.5">{metrics.pauseCount} Pause · {metrics.inactiveCount} Inactive</div>
-                </div>
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                {[
+                  { label: 'Active Students', val: metrics.activeCount, sub: `Uday ${metrics.udayTotal} · Sandeep ${metrics.sandeepTotal}` },
+                  { label: 'Total Students', val: metrics.total, sub: `Auto-Apply ${metrics.autoPct}%` },
+                  { label: 'Today Interviews', val: metrics.todayInterviewCount, sub: todayIST },
+                  { label: 'Total POCs', val: metrics.pocCount, sub: 'Active POCs' },
+                  { label: 'Offers', val: metrics.totalOffers, sub: 'Logged offers' },
+                ].map((k) => (
+                  <div key={k.label} className="bg-white border border-slate-200 rounded-xl p-4">
+                    <div className="text-[11px] font-semibold uppercase text-slate-500">{k.label}</div>
+                    <div className="text-2xl font-bold mt-1 text-slate-900">{k.val}</div>
+                    <div className="text-[11px] text-slate-500 mt-1">{k.sub}</div>
+                  </div>
+                ))}
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="bg-white rounded-xl border border-zinc-200 px-4 py-3 flex items-center justify-between">
-                  <span className="text-xs font-medium text-zinc-600">Total POCs</span>
-                  <span className="text-base font-bold text-zinc-900">{metrics.pocCount}</span>
-                </div>
-                <div className="bg-white rounded-xl border border-zinc-200 px-4 py-3 flex items-center justify-between">
-                  <span className="text-xs font-medium text-zinc-600">Today Interviews ({todayIST})</span>
-                  <span className="text-base font-bold text-fuchsia-700">{metrics.todayInterviewCount}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm">
-                  <h3 className="text-sm font-semibold text-zinc-900 mb-3">Team Split</h3>
-                  <div className="h-72">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white p-5 rounded-xl border border-slate-200">
+                  <h3 className="text-sm font-semibold mb-2">Team Split</h3>
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={metrics.teamChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={55} outerRadius={90} label={({ name, value }) => `${name}: ${value} (${pct(value, metrics.totalStudents)}%)`}>
-                          {metrics.teamChartData.map((_e, idx) => <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />)}
+                        <Pie data={metrics.teamData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85} label>
+                          {metrics.teamData.map((_e, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                         </Pie>
                         <RechartsTooltip />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
-                <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm">
-                  <h3 className="text-sm font-semibold text-zinc-900 mb-3">Applying Mode Split</h3>
-                  <div className="h-72">
+                <div className="bg-white p-5 rounded-xl border border-slate-200">
+                  <h3 className="text-sm font-semibold mb-2">Applying Mode</h3>
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={metrics.modeChartData} margin={{ top: 24, right: 16, left: 0, bottom: 8 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
+                      <BarChart data={metrics.modeData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                         <YAxis tick={{ fontSize: 12 }} />
                         <RechartsTooltip />
-                        <Bar dataKey="value" fill="#7c3aed" radius={[6, 6, 0, 0]}>
-                          <LabelList dataKey="label" position="top" style={{ fontSize: 11, fontWeight: 600, fill: '#27272a' }} />
+                        <Bar dataKey="value" fill="#4f46e5" radius={[6, 6, 0, 0]}>
+                          <LabelList dataKey="label" position="top" style={{ fontSize: 11, fill: '#334155' }} />
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
@@ -1141,297 +932,104 @@ export default function App() {
           )}
 
           {activeTab === 'students' && (
-            <div className="space-y-4">
-              <div className="bg-white p-4 rounded-xl border border-zinc-200 space-y-3">
-                <div className="flex flex-wrap gap-2 items-center">
-                  {['ALL', ...TEAM_OPTIONS].map((t) => (
-                    <button key={t} type="button" onClick={() => setTeamFilter(t)} className={`px-3 py-1.5 rounded-full text-xs font-medium ${teamFilter === t ? 'bg-violet-600 text-white' : 'bg-zinc-100 text-zinc-700'}`}>
-                      {t === 'ALL' ? 'All Teams' : t}
-                    </button>
-                  ))}
-                  <span className="text-zinc-300">|</span>
-                  {['ALL', ...MODE_OPTIONS].map((m) => (
-                    <button key={m} type="button" onClick={() => setModeFilter(m)} className={`px-3 py-1.5 rounded-full text-xs font-medium ${modeFilter === m ? 'bg-fuchsia-600 text-white' : 'bg-zinc-100 text-zinc-700'}`}>
-                      {m === 'ALL' ? 'All Modes' : m}
-                    </button>
-                  ))}
-                  <span className="text-zinc-300">|</span>
-                  {['ALL', ...STATUS_OPTIONS].map((s) => (
-                    <button key={s} type="button" onClick={() => setStatusFilter(s)} className={`px-3 py-1.5 rounded-full text-xs font-medium ${statusFilter === s ? 'bg-gray-900 text-white' : 'bg-zinc-100 text-zinc-700'}`}>
-                      {s === 'ALL' ? 'All Statuses' : s}
-                    </button>
-                  ))}
+            <div className="space-y-3">
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                  <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search candidate or POC..." className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
                 </div>
-
-                <div className="flex flex-wrap gap-3 items-center">
-                  <div className="relative flex-1 min-w-[220px]">
-                    <Search size={15} className="absolute left-3 top-2.5 text-zinc-400" />
-                    <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search name, POC, domain, country..." className="w-full pl-9 pr-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-                  </div>
-                  <button type="button" onClick={() => setPendingOnly((p) => !p)} className={`px-3 py-2 rounded-lg border text-xs font-medium ${pendingOnly ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-zinc-300 text-zinc-700'}`}>
-                    Pending Assignment
-                  </button>
-                  <div className="flex rounded-lg border border-zinc-300 overflow-hidden">
-                    <button type="button" onClick={() => setViewMode('cards')} className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-medium ${viewMode === 'cards' ? 'bg-violet-600 text-white' : 'bg-white text-zinc-700'}`}>
-                      <LayoutGrid size={14} /> Card View
-                    </button>
-                    <button type="button" onClick={() => setViewMode('table')} className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-medium ${viewMode === 'table' ? 'bg-violet-600 text-white' : 'bg-white text-zinc-700'}`}>
-                      <TableIcon size={14} /> Table View
-                    </button>
-                  </div>
+                <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Teams</option>{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+                <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Modes</option>{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Statuses</option>{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                <button type="button" onClick={() => setPendingOnly((p) => !p)} className={`px-2.5 py-1.5 rounded-lg border text-xs ${pendingOnly ? 'bg-amber-50 border-amber-400 text-amber-900' : 'border-slate-300'}`}>Pending POC</button>
+                <div className="flex rounded-lg border border-slate-300 overflow-hidden">
+                  <button type="button" onClick={() => setViewMode('cards')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'cards' ? 'bg-indigo-600 text-white' : 'bg-white'}`}><LayoutGrid size={13} /></button>
+                  <button type="button" onClick={() => setViewMode('table')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'table' ? 'bg-indigo-600 text-white' : 'bg-white'}`}><TableIcon size={13} /></button>
                 </div>
               </div>
 
               {viewMode === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {pagedCandidates.map((c, idx) => {
-                    const pocLabel = (c.poc_name || '').trim() || 'Pending Assignment';
-                    const currentStatus = c.active_status || 'Active';
-                    const nextStatus = STATUS_OPTIONS[(STATUS_OPTIONS.indexOf(currentStatus) + 1) % STATUS_OPTIONS.length] || 'Active';
-                    const offer = offerByStudentKey[`id:${c.id}`] || offerByStudentKey[`name:${(c.candidate_name || '').toLowerCase()}`];
-                    const dates = interviewsByName[(c.candidate_name || '').trim().toLowerCase()] || [];
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {pagedCandidates.map((c) => {
+                    const st = c.active_status || 'Active';
+                    const nextSt = STATUS_OPTIONS[(STATUS_OPTIONS.indexOf(st) + 1) % STATUS_OPTIONS.length];
                     return (
-                      <div key={c.id || idx} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white rounded-xl p-4 border border-zinc-200 hover:border-fuchsia-400 transition flex flex-col justify-between gap-3">
-                        <div className="space-y-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-base font-bold text-zinc-900">{c.candidate_name}</h3>
-                            <div className="flex items-center gap-1">
-                              {!isViewer && (
-                                <button type="button" onClick={(e) => openEditStudentModal(c, e)} className="p-1 rounded border border-zinc-200 text-zinc-600">
-                                  <Pencil size={12} />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                disabled={isViewer}
-                                onClick={(e) => handleInlineStatusChange(c, nextStatus, e)}
-                                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold disabled:opacity-60 ${currentStatus === 'Active' ? 'bg-emerald-100 text-emerald-800' : currentStatus === 'Pause' ? 'bg-amber-100 text-amber-800' : 'bg-zinc-200 text-zinc-700'}`}
-                              >
-                                {currentStatus}
-                              </button>
-                            </div>
-                          </div>
-                          <div className="text-xs font-medium text-zinc-600">{c.team || 'Unassigned'} · {c.applying_mode || 'Unassigned'}</div>
-                          <div className="text-xs text-zinc-500">
-                            {[c.country, c.domain].filter(Boolean).join(' · ') || 'Domain / Country pending'}
-                          </div>
-                          <div className="text-xs text-zinc-700 flex flex-wrap gap-1.5">
-                            <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-800 font-medium">{pocLabel}</span>
-                            {offer?.status && <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">Offer: {offer.status}</span>}
+                      <div key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white border border-slate-200 hover:border-indigo-400 rounded-xl p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-bold">{c.candidate_name}</h3>
+                          <div className="flex items-center gap-1">
+                            {!isViewer && <button type="button" onClick={(e) => openEditStudentModal(c, e)} className="p-1 rounded border border-slate-200"><Pencil size={11} /></button>}
+                            <button type="button" disabled={isViewer} onClick={(e) => handleInlineStatusChange(c, nextSt, e)} className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${st === 'Active' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{st}</button>
                           </div>
                         </div>
-                        <div className="pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-zinc-500 truncate">
-                            Interviews: <strong>{dates.length}</strong>{dates.length ? ` (${dates.slice(0, 2).join(', ')})` : ''}
-                          </span>
-                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="px-2.5 py-1 rounded-lg bg-fuchsia-50 text-fuchsia-800 text-xs font-semibold disabled:opacity-50 shrink-0">
-                            [Mark Offer]
-                          </button>
+                        <div className="text-xs text-slate-500">{c.team} · {c.applying_mode}</div>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">{c.poc_name || 'Pending Assignment'}</span>
+                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="text-indigo-600 font-semibold">Mark Offer</button>
                         </div>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-zinc-100 text-zinc-700">
-                      <tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Team · Mode</th><th className="px-4 py-3">POC</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Offer</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      {pagedCandidates.map((c, idx) => {
-                        const offer = offerByStudentKey[`id:${c.id}`] || offerByStudentKey[`name:${(c.candidate_name || '').toLowerCase()}`];
-                        return (
-                          <tr key={c.id || idx} onClick={() => setSelectedStudent(c)} className="cursor-pointer hover:bg-purple-50/40">
-                            <td className="px-4 py-2.5 font-medium">{c.candidate_name}</td>
-                            <td className="px-4 py-2.5 text-xs">{c.team} · {c.applying_mode}</td>
-                            <td className="px-4 py-2.5 text-xs">{c.poc_name || 'Pending Assignment'}</td>
-                            <td className="px-4 py-2.5 text-xs">{c.active_status}</td>
-                            <td className="px-4 py-2.5"><button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="px-2 py-1 rounded bg-fuchsia-50 text-fuchsia-800 text-xs font-medium disabled:opacity-50">{offer?.status || '[Mark Offer]'}</button></td>
-                          </tr>
-                        );
-                      })}
+                <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-2.5">Candidate</th><th className="px-4 py-2.5">Team · Mode</th><th className="px-4 py-2.5">POC</th><th className="px-4 py-2.5">Status</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pagedCandidates.map((c) => (
+                        <tr key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer hover:bg-slate-50">
+                          <td className="px-4 py-2.5 font-semibold">{c.candidate_name}</td>
+                          <td className="px-4 py-2.5">{c.team} · {c.applying_mode}</td>
+                          <td className="px-4 py-2.5">{c.poc_name || 'Pending Assignment'}</td>
+                          <td className="px-4 py-2.5">{c.active_status}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
               )}
 
-              <div className="bg-white px-4 py-3 rounded-xl border border-zinc-200 flex items-center justify-between text-xs">
-                <span className="text-zinc-600 font-medium">Page {safePage} of {totalPages} ({filteredCandidates.length} students)</span>
-                <div className="flex items-center gap-2">
-                  <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-300 disabled:opacity-40"><ChevronLeft size={14} /> Previous</button>
-                  <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-300 disabled:opacity-40">Next <ChevronRight size={14} /></button>
+              <div className="bg-white px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                <span>Page {safePage} of {totalPages} ({filteredCandidates.length})</span>
+                <div className="flex gap-2">
+                  <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => p - 1)} className="px-2.5 py-1 rounded border border-slate-300 disabled:opacity-40"><ChevronLeft size={13} /></button>
+                  <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => p + 1)} className="px-2.5 py-1 rounded border border-slate-300 disabled:opacity-40"><ChevronRight size={13} /></button>
                 </div>
               </div>
-            </div>
-          )}
-
-          {activeTab === 'pocs' && (
-            <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">POC</th><th className="px-4 py-3">Today ({todayIST})</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Completed</th></tr></thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {interviewAgg.pocRows.map((r) => (
-                    <tr key={r.poc}><td className="px-4 py-2.5 font-medium">{r.poc}</td><td className="px-4 py-2.5 text-fuchsia-700 font-semibold">{r.today}</td><td className="px-4 py-2.5">{r.total}</td><td className="px-4 py-2.5 text-emerald-700 font-semibold">{r.completed}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {activeTab === 'employees' && (
-            <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Applied By</th><th className="px-4 py-3">Students</th><th className="px-4 py-3">Today ({todayIST})</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Completed</th></tr></thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {interviewAgg.empRows.map((r) => (
-                    <tr key={r.employee}><td className="px-4 py-2.5 font-medium">{r.employee}</td><td className="px-4 py-2.5">{r.students}</td><td className="px-4 py-2.5 text-fuchsia-700 font-semibold">{r.today}</td><td className="px-4 py-2.5">{r.total}</td><td className="px-4 py-2.5 text-emerald-700 font-semibold">{r.completed}</td></tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           )}
 
           {activeTab === 'interviews' && (
             <div className="space-y-3">
-              <div className="bg-white p-3 rounded-xl border border-zinc-200 flex flex-wrap gap-3 items-center justify-between">
-                <div className="flex flex-wrap gap-3 items-center">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium"><input type="checkbox" checked={showAllDaysInterviews} onChange={(e) => setShowAllDaysInterviews(e.target.checked)} />All Days</label>
-                  <input type="date" disabled={showAllDaysInterviews} value={interviewDayFilter} onChange={(e) => setInterviewDayFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs" />
-                  <select value={pocFilter} onChange={(e) => setPocFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs bg-white"><option value="ALL">All POCs</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select>
-                  <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs bg-white">{employeeOptions.map((e) => <option key={e} value={e}>{e === 'ALL' ? 'All Employees' : e}</option>)}</select>
-                </div>
-                {!isViewer && <button type="button" onClick={() => openInterviewModal(null)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-fuchsia-600 text-white text-xs font-medium"><Plus size={14} /> Add Interview</button>}
-              </div>
-              <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Client / Role</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">POC</th><th className="px-4 py-3">Status</th></tr></thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {filteredInterviews.map((item, i) => (
-                      <tr key={item.id || i}><td className="px-4 py-2.5 font-medium">{item.candidate_name}</td><td className="px-4 py-2.5">{item.company_client || '-'} · {item.role_title || ''}</td><td className="px-4 py-2.5">{item.interview_date}</td><td className="px-4 py-2.5">{item.poc_name || '-'}</td><td className="px-4 py-2.5">{item.status || 'Scheduled'}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'offers' && (
-            <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Company / Role</th><th className="px-4 py-3">Status</th></tr></thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {offers.map((o, i) => <tr key={o.id || i}><td className="px-4 py-2.5 font-medium">{o.candidate_name}</td><td className="px-4 py-2.5">{o.company_client || '-'} · {o.role_title || ''}</td><td className="px-4 py-2.5 font-semibold text-emerald-700">{o.status}</td></tr>)}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {activeTab === 'poc_history' && (
-            <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Candidate</th><th className="px-4 py-3">Old POC</th><th className="px-4 py-3">New POC</th><th className="px-4 py-3">Changed By</th><th className="px-4 py-3">Time</th></tr></thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {pocHistory.map((h, i) => (
-                    <tr key={h.id || i}>
-                      <td className="px-4 py-2.5 font-medium">{h.candidate_name}</td>
-                      <td className="px-4 py-2.5 text-xs">{h.old_poc || '-'}</td>
-                      <td className="px-4 py-2.5 text-xs font-semibold text-violet-700">{h.new_poc || '-'}</td>
-                      <td className="px-4 py-2.5 text-xs">{h.changed_by || '-'}</td>
-                      <td className="px-4 py-2.5 text-xs">{h.changed_at ? String(h.changed_at).slice(0, 16) : '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {activeTab === 'bulk_whatsapp' && isSuperAdmin && (
-            <div className="bg-white p-5 rounded-xl border border-zinc-200 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-bold">Bulk WhatsApp Interview Paste</h3>
-                <input type="date" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} className="px-3 py-1.5 rounded-lg border border-zinc-300 text-xs" />
-              </div>
-              <textarea
-                rows={7}
-                value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
-                placeholder="Paste lines like: Rahul Sharma - Amazon - 2026-12-22"
-                className="w-full p-3 rounded-lg border border-zinc-300 text-sm"
-              />
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setBulkPreview(parseWhatsAppLines(bulkText, bulkDate))} className="px-4 py-2 rounded-lg border border-zinc-300 text-xs font-semibold">
-                  Preview ({parseWhatsAppLines(bulkText, bulkDate).length})
-                </button>
-                <button type="button" disabled={insertingBulk || !bulkPreview.length} onClick={handleBulkWhatsAppInsert} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold disabled:opacity-50">
-                  {insertingBulk ? 'Inserting...' : 'Batch Insert Interviews'}
-                </button>
-              </div>
-              {bulkPreview.length > 0 && (
-                <div className="border border-zinc-200 rounded-lg overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-zinc-100"><tr><th className="px-3 py-2">Candidate</th><th className="px-3 py-2">Client</th><th className="px-3 py-2">Date</th></tr></thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      {bulkPreview.map((r, i) => <tr key={i}><td className="px-3 py-2">{r.candidate_name}</td><td className="px-3 py-2">{r.company_client}</td><td className="px-3 py-2">{r.interview_date}</td></tr>)}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'logs' && (
-            <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Actor</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Details</th></tr></thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {activityLogs.map((l, i) => <tr key={l.id || i}><td className="px-4 py-2.5 text-xs">{l.actor_email || '-'}</td><td className="px-4 py-2.5 text-xs font-semibold">{l.action || '-'}</td><td className="px-4 py-2.5 text-xs">{l.details || ''}</td></tr>)}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {activeTab === 'users' && isSuperAdmin && (
-            <div className="space-y-4">
-              {false && (
-                <form onSubmit={handleCreateUser} className="bg-white p-5 rounded-xl border border-zinc-200 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold">
-                    <UserPlus size={16} className="text-violet-600" /> Create / Invite User
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <input type="email" required value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} placeholder="email@company.com" className="px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-                    <input type="text" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} placeholder="Full name" className="px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-                    <input type="password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} placeholder="Temp password (optional)" className="px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-                    <select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)} className="px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white">
-                      <option value="employee">employee</option>
-                      <option value="team_admin">team_admin</option>
-                      <option value="viewer">viewer</option>
-                      <option value="super_admin">super_admin</option>
-                    </select>
-                  </div>
-                  <button type="submit" disabled={creatingUser} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold">
-                    {creatingUser ? 'Creating...' : 'Create / Invite User'}
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center justify-between">
+                <div className="flex flex-wrap gap-2 items-center">
+                  <button type="button" onClick={() => setDateFilterOn((v) => !v)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${dateFilterOn ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white border-slate-300'}`}>
+                    Date Filter {dateFilterOn ? 'ON' : 'OFF'}
                   </button>
-                  {createUserMsg && <p className="text-xs text-emerald-700">{createUserMsg}</p>}
-                  {createUserErr && <p className="text-xs text-rose-700">{createUserErr}</p>}
-                </form>
-              )}
+                  <button type="button" onClick={() => shiftInterviewDate(-1)} className="p-1.5 rounded-lg border border-slate-300"><ChevronLeft size={14} /></button>
+                  <input type="date" value={interviewDayFilter} onChange={(e) => { setInterviewDayFilter(e.target.value); setDateFilterOn(true); }} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+                  <button type="button" onClick={() => shiftInterviewDate(1)} className="p-1.5 rounded-lg border border-slate-300"><ChevronRight size={14} /></button>
+                  <select value={pocFilter} onChange={(e) => setPocFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All POCs</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select>
+                  <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">{employeeOptions.map((e) => <option key={e} value={e}>{e === 'ALL' ? 'All Employees' : e}</option>)}</select>
+                </div>
+                {!isViewer && (
+                  <button type="button" onClick={() => openInterviewModal(null, 'single')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">
+                    <Plus size={14} /> Add Interview
+                  </button>
+                )}
+              </div>
 
-              <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th></tr></thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {profilesList.map((p) => (
-                      <tr key={p.id}>
-                        <td className="px-4 py-2.5">{p.email || p.full_name}</td>
-                        <td className="px-4 py-2.5">
-                          <select disabled={roleUpdatingId === p.id} value={p.role || 'viewer'} onChange={(e) => handleRoleChange(p.id, e.target.value)} className="px-2.5 py-1 rounded border border-zinc-300 text-xs bg-white">
-                            <option value="super_admin">super_admin</option>
-                            <option value="team_admin">team_admin</option>
-                            <option value="employee">employee</option>
-                            <option value="viewer">viewer</option>
-                          </select>
-                        </td>
+              <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-2.5">Candidate</th><th className="px-4 py-2.5">Client / Role</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">POC</th><th className="px-4 py-2.5">Status</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredInterviews.map((item, i) => (
+                      <tr key={item.id || i}>
+                        <td className="px-4 py-2.5 font-semibold">{item.candidate_name}</td>
+                        <td className="px-4 py-2.5">{item.company_client || '-'} {item.role_title ? `· ${item.role_title}` : ''}</td>
+                        <td className="px-4 py-2.5">{item.interview_date}</td>
+                        <td className="px-4 py-2.5">{item.poc_name || '-'}</td>
+                        <td className="px-4 py-2.5">{item.status || 'Scheduled'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1439,117 +1037,191 @@ export default function App() {
               </div>
             </div>
           )}
+
+          {activeTab === 'pocs' && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs">
+              <b>Total POCs:</b> {pocOptions.length} — {pocOptions.join(', ')}
+            </div>
+          )}
+
+          {activeTab === 'employees' && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs">
+              <b>Applying Employees:</b> {employeeOptions.filter((x) => x !== 'ALL').join(', ') || 'None'}
+            </div>
+          )}
+
+          {activeTab === 'offers' && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5">Candidate</th><th className="px-4 py-2.5">Client</th><th className="px-4 py-2.5">Status</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {offers.map((o, i) => <tr key={o.id || i}><td className="px-4 py-2.5 font-semibold">{o.candidate_name}</td><td className="px-4 py-2.5">{o.company_client || '-'}</td><td className="px-4 py-2.5 text-emerald-700 font-semibold">{o.status}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === 'poc_history' && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5">Candidate</th><th className="px-4 py-2.5">Old POC</th><th className="px-4 py-2.5">New POC</th><th className="px-4 py-2.5">Changed By</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pocHistory.map((h, i) => <tr key={h.id || i}><td className="px-4 py-2.5 font-semibold">{h.candidate_name}</td><td className="px-4 py-2.5">{h.old_poc}</td><td className="px-4 py-2.5 text-indigo-700 font-semibold">{h.new_poc}</td><td className="px-4 py-2.5">{h.changed_by}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === 'logs' && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5">Actor</th><th className="px-4 py-2.5">Action</th><th className="px-4 py-2.5">Details</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activityLogs.map((l, i) => <tr key={l.id || i}><td className="px-4 py-2.5">{l.actor_email}</td><td className="px-4 py-2.5 font-semibold">{l.action}</td><td className="px-4 py-2.5">{l.details}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === 'users' && isSuperAdmin && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5">Email</th><th className="px-4 py-2.5">Role</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {profilesList.map((p) => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-2.5">{p.email || p.full_name}</td>
+                      <td className="px-4 py-2.5">
+                        <select disabled={roleUpdatingId === p.id} value={p.role || 'viewer'} onChange={(e) => handleRoleChange(p.id, e.target.value)} className="px-2 py-1 rounded border border-slate-300 bg-white">
+                          <option value="super_admin">super_admin</option>
+                          <option value="team_admin">team_admin</option>
+                          <option value="employee">employee</option>
+                          <option value="viewer">viewer</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </main>
       </div>
 
-      {/* Pulse AI floating assistant */}
-      <button
-        type="button"
-        onClick={() => setPulseOpen((v) => !v)}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-semibold shadow-xl"
-      >
-        <Sparkles size={15} /> Pulse AI
+      {/* Pulse AI Clarification Chat */}
+      <button type="button" onClick={() => setPulseOpen((v) => !v)} className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-lg">
+        <Sparkles size={14} /> Pulse AI
       </button>
 
       {pulseOpen && (
-        <div className="fixed bottom-20 right-5 z-40 w-80 bg-white rounded-2xl border border-zinc-200 shadow-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-zinc-900">Pulse AI</span>
+        <div className="fixed bottom-20 right-5 z-40 w-96 max-w-[92vw] h-[420px] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <span className="text-xs font-bold">Pulse AI Assistant</span>
             <button type="button" onClick={() => setPulseOpen(false)}><X size={15} /></button>
           </div>
-          <p className="text-xs text-zinc-700 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200">{pulseAnswer}</p>
-          <div className="flex gap-2">
-            <input
-              value={pulseQuery}
-              onChange={(e) => setPulseQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && runPulseQuery()}
-              placeholder="Ask team / today / month..."
-              className="flex-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs"
-            />
-            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold">Go</button>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+            {pulseMessages.map((m, idx) => (
+              <div key={idx} className={`p-2.5 rounded-xl whitespace-pre-line ${m.role === 'user' ? 'ml-10 bg-indigo-600 text-white' : 'mr-4 bg-slate-100 text-slate-800'}`}>
+                {m.text}
+              </div>
+            ))}
+          </div>
+          <div className="p-2.5 border-t border-slate-200 flex gap-2">
+            <input value={pulseQuery} onChange={(e) => setPulseQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runPulseQuery()} placeholder="MANJUR / applying / poc / date..." className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Ask</button>
           </div>
         </div>
       )}
 
+      {/* Add/Edit Student Modal */}
       {studentModalOpen && !isViewer && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveStudent} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between"><h3 className="text-base font-bold">{studentForm.id ? 'Edit Student' : 'Add Student'}</h3><button type="button" onClick={() => setStudentModalOpen(false)}><X size={18} /></button></div>
-            <div className="space-y-3 text-sm">
-              <div><label className="block text-xs font-medium mb-1">Student Name *</label><input required value={studentForm.candidate_name} onChange={(e) => setStudentForm({ ...studentForm, candidate_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300" /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="block text-xs font-medium mb-1">Team</label><select value={studentForm.team} onChange={(e) => setStudentForm({ ...studentForm, team: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white">{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-                <div><label className="block text-xs font-medium mb-1">Applying Mode</label><select value={studentForm.applying_mode} onChange={(e) => setStudentForm({ ...studentForm, applying_mode: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white">{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="block text-xs font-medium mb-1">Assignment / POC</label><select value={studentForm.poc_name} onChange={(e) => setStudentForm({ ...studentForm, poc_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"><option value="Pending Assignment">Pending Assignment</option><option value="Student Side Applying">Student Side Applying</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
-                <div><label className="block text-xs font-medium mb-1">Status</label><select value={studentForm.active_status} onChange={(e) => setStudentForm({ ...studentForm, active_status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white">{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <input value={studentForm.country} onChange={(e) => setStudentForm({ ...studentForm, country: e.target.value })} placeholder="Country" className="px-3 py-2 rounded-lg border border-zinc-300" />
-                <input value={studentForm.domain} onChange={(e) => setStudentForm({ ...studentForm, domain: e.target.value })} placeholder="Domain" className="px-3 py-2 rounded-lg border border-zinc-300" />
-              </div>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveStudent} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs">
+            <div className="flex justify-between items-center"><h3 className="text-sm font-bold">{studentForm.id ? 'Edit Student' : 'Add Student'}</h3><button type="button" onClick={() => setStudentModalOpen(false)}><X size={16} /></button></div>
+            <input required value={studentForm.candidate_name} onChange={(e) => setStudentForm({ ...studentForm, candidate_name: e.target.value })} placeholder="Candidate Name *" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={studentForm.team} onChange={(e) => setStudentForm({ ...studentForm, team: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+              <select value={studentForm.applying_mode} onChange={(e) => setStudentForm({ ...studentForm, applying_mode: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={studentForm.poc_name} onChange={(e) => setStudentForm({ ...studentForm, poc_name: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white"><option value="Pending Assignment">Pending Assignment</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select>
+              <select value={studentForm.active_status} onChange={(e) => setStudentForm({ ...studentForm, active_status: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+            </div>
+            <input value={studentForm.applying_employee} onChange={(e) => setStudentForm({ ...studentForm, applying_employee: e.target.value })} placeholder="Applying Employee" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setStudentModalOpen(false)} className="px-4 py-2 rounded-lg border border-zinc-300 text-xs font-medium">Cancel</button>
-              <button type="submit" disabled={savingStudent} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold">{savingStudent ? 'Saving...' : 'Save'}</button>
+              <button type="button" onClick={() => setStudentModalOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
+              <button type="submit" disabled={savingStudent} className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">{savingStudent ? 'Saving...' : 'Save'}</button>
             </div>
           </form>
         </div>
       )}
 
+      {/* Offer Modal */}
       {offerModalStudent && !isViewer && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveOffer} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between"><h3 className="text-base font-bold">Mark Offer — {offerModalStudent.candidate_name}</h3><button type="button" onClick={() => setOfferModalStudent(null)}><X size={18} /></button></div>
-            <div className="space-y-3 text-sm">
-              <select value={offerForm.status} onChange={(e) => setOfferForm({ ...offerForm, status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white">{OFFER_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
-              <input value={offerForm.company_client} onChange={(e) => setOfferForm({ ...offerForm, company_client: e.target.value })} placeholder="Company / Client" className="w-full px-3 py-2 rounded-lg border border-zinc-300" />
-              <input value={offerForm.role_title} onChange={(e) => setOfferForm({ ...offerForm, role_title: e.target.value })} placeholder="Role Title" className="w-full px-3 py-2 rounded-lg border border-zinc-300" />
-              <textarea rows={2} value={offerForm.notes} onChange={(e) => setOfferForm({ ...offerForm, notes: e.target.value })} placeholder="Notes" className="w-full px-3 py-2 rounded-lg border border-zinc-300" />
-            </div>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveOffer} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 shadow-2xl text-xs">
+            <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Mark Offer — {offerModalStudent.candidate_name}</h3><button type="button" onClick={() => setOfferModalStudent(null)}><X size={16} /></button></div>
+            <select value={offerForm.status} onChange={(e) => setOfferForm({ ...offerForm, status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">{OFFER_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+            <input value={offerForm.company_client} onChange={(e) => setOfferForm({ ...offerForm, company_client: e.target.value })} placeholder="Company / Client" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+            <input value={offerForm.role_title} onChange={(e) => setOfferForm({ ...offerForm, role_title: e.target.value })} placeholder="Role Title" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setOfferModalStudent(null)} className="px-4 py-2 rounded-lg border border-zinc-300 text-xs">Cancel</button>
-              <button type="submit" disabled={savingOffer} className="px-4 py-2 rounded-lg bg-fuchsia-600 text-white text-xs font-semibold">{savingOffer ? 'Saving...' : 'Save Offer'}</button>
+              <button type="button" onClick={() => setOfferModalStudent(null)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
+              <button type="submit" disabled={savingOffer} className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">Save Offer</button>
             </div>
           </form>
         </div>
       )}
 
+      {/* Add Interview Modal (Single + Bulk WhatsApp Paste inside) */}
       {interviewModalOpen && !isViewer && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveInterview} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between"><h3 className="text-base font-bold">Add Interview</h3><button type="button" onClick={() => setInterviewModalOpen(false)}><X size={18} /></button></div>
-            <input required value={interviewForm.candidate_name} onChange={(e) => setInterviewForm({ ...interviewForm, candidate_name: e.target.value })} placeholder="Student Name" className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-            <input type="date" required value={interviewForm.interview_date} onChange={(e) => setInterviewForm({ ...interviewForm, interview_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-            <input value={interviewForm.company_client} onChange={(e) => setInterviewForm({ ...interviewForm, company_client: e.target.value })} placeholder="Client" className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-            <input value={interviewForm.poc_name} onChange={(e) => setInterviewForm({ ...interviewForm, poc_name: e.target.value })} placeholder="POC" className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm" />
-            <select value={interviewForm.status} onChange={(e) => setInterviewForm({ ...interviewForm, status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm bg-white"><option value="Scheduled">Scheduled</option><option value="Completed">Completed</option><option value="Rescheduled">Rescheduled</option></select>
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setInterviewModalOpen(false)} className="px-4 py-2 rounded-lg border border-zinc-300 text-xs">Cancel</button>
-              <button type="submit" disabled={savingInterview} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold">{savingInterview ? 'Saving...' : 'Add'}</button>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveInterview} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs">
+            <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Add Interview</h3><button type="button" onClick={() => setInterviewModalOpen(false)}><X size={16} /></button></div>
+            <div className="flex rounded-lg bg-slate-100 p-1">
+              <button type="button" onClick={() => setInterviewModalMode('single')} className={`flex-1 py-1.5 rounded-md font-semibold ${interviewModalMode === 'single' ? 'bg-white shadow-sm' : ''}`}>Single</button>
+              <button type="button" onClick={() => setInterviewModalMode('bulk')} className={`flex-1 py-1.5 rounded-md font-semibold ${interviewModalMode === 'bulk' ? 'bg-white shadow-sm' : ''}`}>Bulk Paste (WhatsApp)</button>
+            </div>
+            {interviewModalMode === 'single' ? (
+              <>
+                <input required value={interviewForm.candidate_name} onChange={(e) => setInterviewForm({ ...interviewForm, candidate_name: e.target.value })} placeholder="Candidate Name" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <input type="date" required value={interviewForm.interview_date} onChange={(e) => setInterviewForm({ ...interviewForm, interview_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <input value={interviewForm.company_client} onChange={(e) => setInterviewForm({ ...interviewForm, company_client: e.target.value })} placeholder="Client" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <input value={interviewForm.poc_name} onChange={(e) => setInterviewForm({ ...interviewForm, poc_name: e.target.value })} placeholder="POC" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+              </>
+            ) : (
+              <>
+                <input type="date" required value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <textarea rows={6} required value={bulkText} onChange={(e) => setBulkText(e.target.value)} placeholder="MANJUR - Amazon&#10;Rahul - Oracle - 2026-12-22" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+              </>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setInterviewModalOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
+              <button type="submit" disabled={savingInterview} className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">{savingInterview ? 'Saving...' : 'Save to Date Filter'}</button>
             </div>
           </form>
         </div>
       )}
 
+      {/* Student Detail Modal */}
       {selectedStudent && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-start justify-between">
-              <div><h3 className="text-lg font-bold">{selectedStudent.candidate_name}</h3><p className="text-xs text-zinc-500">{selectedStudent.team} · {selectedStudent.applying_mode} · {selectedStudent.poc_name || 'Pending Assignment'}</p></div>
-              <button type="button" onClick={() => setSelectedStudent(null)}><X size={18} /></button>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 shadow-2xl text-xs">
+            <div className="flex justify-between items-start">
+              <div><h3 className="text-base font-bold">{selectedStudent.candidate_name}</h3><p className="text-slate-500">{selectedStudent.team} · {selectedStudent.applying_mode}</p></div>
+              <button type="button" onClick={() => setSelectedStudent(null)}><X size={16} /></button>
             </div>
-            <div className="text-xs bg-zinc-50 p-3 rounded-lg border border-zinc-200">Status: <strong>{selectedStudent.active_status}</strong> · Remarks: {selectedStudent.reason_remarks || 'None'}</div>
-            <div className="flex gap-2">
-              {!isViewer && (
-                <>
-                  <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openEditStudentModal(s, e); }} className="px-3 py-1.5 rounded-lg border border-zinc-300 text-xs font-medium">Edit</button>
-                  <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openOfferModal(s, e); }} className="px-3 py-1.5 rounded-lg bg-fuchsia-600 text-white text-xs font-medium">Mark Offer</button>
-                  <button type="button" onClick={() => { const s = selectedStudent; setSelectedStudent(null); openInterviewModal(s); }} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-medium">+ Interview</button>
-                </>
-              )}
+            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+              POC: <b>{selectedStudent.poc_name || 'Pending Assignment'}</b><br />
+              Applied By: <b>{selectedStudent.applying_employee || '-'}</b><br />
+              Status: <b>{selectedStudent.active_status}</b>
             </div>
+            {!isViewer && (
+              <div className="flex gap-2">
+                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openEditStudentModal(s, e); }} className="px-3 py-1.5 rounded-lg border border-slate-300">Edit / Replace POC</button>
+                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openOfferModal(s, e); }} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white">Mark Offer</button>
+                <button type="button" onClick={() => { const s = selectedStudent; setSelectedStudent(null); openInterviewModal(s, 'single'); }} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white">+ Interview</button>
+              </div>
+            )}
           </div>
         </div>
       )}
