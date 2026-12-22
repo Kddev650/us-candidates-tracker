@@ -22,8 +22,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
-  PanelRightClose,
-  PanelRightOpen,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -44,7 +42,7 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-const CHART_COLORS = ['#6d28d9', '#0284c7', '#0d9488', '#d97706', '#4f46e5', '#16a34a'];
+const CHART_COLORS = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#14b8a6'];
 const PAGE_SIZE = 24;
 
 const TEAM_OPTIONS = ['Uday Team', 'Sandeep Team'];
@@ -82,7 +80,7 @@ function normalizePoc(val) {
   return s;
 }
 
-function exportToCSV(rows, filename = 'copilot_students_export.csv') {
+function exportToCSV(rows, filename = 'aeroflow_students_export.csv') {
   if (!rows || rows.length === 0) return;
   const headers = Object.keys(rows[0]);
   const csvContent = [
@@ -117,13 +115,11 @@ function parseWhatsAppLines(rawText, defaultDate) {
     });
 }
 
-function CopilotLogo({ size = 32 }) {
+function AeroFlowLogo({ size = 32 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-label="Split-Rail Copilot Logo">
-      <rect width="36" height="36" rx="10" fill="#6D28D9" />
-      <rect x="7" y="8" width="14" height="20" rx="4" fill="#EDE9FE" />
-      <rect x="24" y="8" width="5" height="20" rx="2.5" fill="#A78BFA" />
-      <circle cx="14" cy="18" r="3" fill="#6D28D9" />
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-label="AeroFlow Logo">
+      <rect width="36" height="36" rx="10" fill="#2563EB" />
+      <path d="M8 24L18 9l10 15h-6.5L18 18.5 14.5 24H8z" fill="#DBEAFE" />
     </svg>
   );
 }
@@ -162,7 +158,6 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('summary');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [copilotOpen, setCopilotOpen] = useState(true);
   const [candidates, setCandidates] = useState([]);
   const [interviews, setInterviews] = useState([]);
   const [offers, setOffers] = useState([]);
@@ -215,13 +210,14 @@ export default function App() {
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [roleUpdatingId, setRoleUpdatingId] = useState(null);
 
-  // Docked Pulse AI (Clarification-first chat — never filters table)
+  // Pulse AI (Clarification-first chat — never filters table)
+  const [pulseOpen, setPulseOpen] = useState(false);
   const [pulseQuery, setPulseQuery] = useState('');
   const [pulseContextCandidate, setPulseContextCandidate] = useState(null);
   const [pulseMessages, setPulseMessages] = useState([
     {
       role: 'assistant',
-      text: 'Docked Pulse AI ready. Type a candidate name (e.g. MANJUR) — I will ask what exact detail you want.',
+      text: 'AeroFlow Pulse AI ready. Type a candidate name (e.g. MANJUR) — I will ask what exact detail you want.',
     },
   ]);
 
@@ -748,16 +744,16 @@ export default function App() {
     });
   }, [interviews, dateFilterOn, interviewDayFilter, pocFilter, employeeFilter]);
 
-  if (authLoading) return <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] text-slate-600">Loading...</div>;
+  if (authLoading) return <div className="min-h-screen flex items-center justify-center bg-[#EFF6FF] text-slate-600">Loading...</div>;
 
   if (!session) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8">
+      <div className="min-h-screen flex items-center justify-center bg-[#EFF6FF] p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-blue-100 shadow-xl p-8">
           <div className="flex items-center gap-3 mb-6">
-            <CopilotLogo size={38} />
+            <AeroFlowLogo size={38} />
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Split-Rail Copilot</h1>
+              <h1 className="text-xl font-bold text-slate-900">AeroFlow Hybrid</h1>
               <p className="text-xs text-slate-500">30m Auto-Lock · OTP · Viewer Sign-Up</p>
             </div>
           </div>
@@ -768,7 +764,7 @@ export default function App() {
                 key={m}
                 type="button"
                 onClick={() => { setAuthMode(m); setOtpStep(false); setAuthErr(''); setAuthMsg(''); }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-md ${authMode === m ? 'bg-white shadow-sm text-violet-700' : 'text-slate-600'}`}
+                className={`flex-1 py-2 text-xs font-semibold rounded-md ${authMode === m ? 'bg-white shadow-sm text-blue-700' : 'text-slate-600'}`}
               >
                 {m === 'signup' ? 'Sign Up (Viewer)' : m === 'otp' ? 'Email OTP' : 'Password'}
               </button>
@@ -779,14 +775,14 @@ export default function App() {
             <form onSubmit={otpStep ? handleVerifyOtp : handleOtpLogin} className="space-y-3">
               <input type="email" required disabled={otpStep} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
               {otpStep && <input type="text" required value={otpCode} onChange={(e) => setOtpCode(e.target.value)} placeholder="6-digit OTP" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tracking-widest" />}
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-sm font-semibold">{submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}</button>
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">{submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}</button>
             </form>
           )}
           {authMode === 'password' && (
             <form onSubmit={handlePasswordLogin} className="space-y-3">
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
               <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-sm font-semibold">{submittingAuth ? 'Signing in...' : 'Sign In'}</button>
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">{submittingAuth ? 'Signing in...' : 'Sign In'}</button>
             </form>
           )}
           {authMode === 'signup' && (
@@ -794,7 +790,7 @@ export default function App() {
               <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
               <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 chars)" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-sm font-semibold">{submittingAuth ? 'Creating...' : 'Create Viewer Account'}</button>
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">{submittingAuth ? 'Creating...' : 'Create Viewer Account'}</button>
             </form>
           )}
           {authMsg && <p className="mt-3 text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{authMsg}</p>}
@@ -816,20 +812,20 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex bg-[#F1F5F9] text-slate-900">
-      <aside className={`fixed inset-y-0 left-0 z-30 w-60 bg-white border-r border-slate-200 flex flex-col shrink-0 lg:sticky lg:top-0 lg:h-screen transition-transform lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+    <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900">
+      <aside className={`fixed inset-y-0 left-0 z-30 w-64 bg-[#0B132B] text-slate-200 flex flex-col shrink-0 lg:sticky lg:top-0 lg:h-screen transition-transform lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <CopilotLogo size={30} />
+            <AeroFlowLogo size={30} />
             <div>
-              <div className="text-sm font-bold text-slate-900 leading-tight">Copilot</div>
-              <span className="text-[10px] font-semibold uppercase text-violet-700">{roleUpper}</span>
+              <div className="text-sm font-bold text-white leading-tight">AeroFlow</div>
+              <span className="text-[10px] font-semibold uppercase text-blue-300">{roleUpper}</span>
             </div>
           </div>
           <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-slate-400"><X size={18} /></button>
         </div>
 
-        <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -838,17 +834,17 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition ${active ? 'bg-violet-700 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition ${active ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
               >
-                <Icon size={15} /> <span className="truncate">{item.label}</span>
+                <Icon size={16} /> <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-slate-100">
-          <div className="text-[11px] text-slate-500 truncate mb-2">{session.user.email}</div>
-          <button type="button" onClick={async () => { await supabase.auth.signOut(); setSession(null); }} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-xs font-semibold">
+        <div className="p-4 border-t border-slate-800">
+          <div className="text-[11px] text-slate-400 truncate mb-2">{session.user.email}</div>
+          <button type="button" onClick={async () => { await supabase.auth.signOut(); setSession(null); }} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-800 hover:bg-rose-600 text-xs font-semibold">
             <LogOut size={13} /> Logout
           </button>
         </div>
@@ -859,14 +855,14 @@ export default function App() {
           <div className="sticky top-0 z-40 bg-slate-900 text-white px-4 py-2 flex items-center justify-between text-xs">
             <span>{undoToast.message}</span>
             <div className="flex gap-2">
-              <button type="button" onClick={async () => { const fn = undoToast.onUndo; clearTimeout(undoTimerRef.current); setUndoToast(null); await fn(); }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-500 font-semibold"><Undo2 size={12} /> Undo</button>
+              <button type="button" onClick={async () => { const fn = undoToast.onUndo; clearTimeout(undoTimerRef.current); setUndoToast(null); await fn(); }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-500 font-semibold"><Undo2 size={12} /> Undo</button>
               <button type="button" onClick={() => setUndoToast(null)}><X size={14} /></button>
             </div>
           </div>
         )}
 
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
             <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden p-1.5 rounded border border-slate-200"><Menu size={18} /></button>
             <div>
               <h1 className="text-base font-bold capitalize">{activeTab.replace('_', ' ')}</h1>
@@ -875,7 +871,7 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2">
             {!isViewer && (
-              <button type="button" onClick={openAddStudentModal} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-violet-700 text-white text-xs font-semibold">
+              <button type="button" onClick={openAddStudentModal} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">
                 <Plus size={14} /> Add Student
               </button>
             )}
@@ -883,23 +879,20 @@ export default function App() {
               <RefreshCw size={13} className={dataLoading ? 'animate-spin' : ''} /> Refresh
             </button>
             {activeTab === 'students' && (
-              <button type="button" onClick={() => exportToCSV(filteredCandidates, 'copilot_students.csv')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
+              <button type="button" onClick={() => exportToCSV(filteredCandidates, 'aeroflow_students.csv')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
                 <Download size={13} /> CSV
               </button>
             )}
-            <button type="button" onClick={() => setCopilotOpen((v) => !v)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-800 text-xs font-semibold">
-              {copilotOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />} Pulse AI
-            </button>
           </div>
         </header>
 
-        <main className="p-4 space-y-4 flex-1">
+        <main className="p-4 lg:p-6 space-y-5 flex-1">
           {simpleToast && <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">{simpleToast}</div>}
           {dataError && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">{dataError}</div>}
 
           {activeTab === 'summary' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
                 {[
                   { label: 'Active Students', val: metrics.activeCount, sub: `Uday ${metrics.udayTotal} · Sandeep ${metrics.sandeepTotal}` },
                   { label: 'Total Students', val: metrics.total, sub: `Auto-Apply ${metrics.autoPct}%` },
@@ -907,20 +900,20 @@ export default function App() {
                   { label: 'POCs Assigned', val: metrics.pocCount, sub: 'In student cards' },
                   { label: 'Offers', val: metrics.totalOffers, sub: 'Logged offers' },
                 ].map((k) => (
-                  <div key={k.label} className="bg-white border border-slate-200 rounded-xl p-3.5">
+                  <div key={k.label} className="bg-white border border-slate-200 rounded-xl p-4">
                     <div className="text-[11px] font-semibold uppercase text-slate-500">{k.label}</div>
                     <div className="text-2xl font-bold mt-1 text-slate-900">{k.val}</div>
                     <div className="text-[11px] text-slate-500 mt-1">{k.sub}</div>
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="bg-white p-4 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white p-5 rounded-xl border border-slate-200">
                   <h3 className="text-sm font-semibold mb-2">Team Split</h3>
-                  <div className="h-60">
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={metrics.teamData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} label>
+                        <Pie data={metrics.teamData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85} label>
                           {metrics.teamData.map((_e, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                         </Pie>
                         <RechartsTooltip />
@@ -928,16 +921,16 @@ export default function App() {
                     </ResponsiveContainer>
                   </div>
                 </div>
-                <div className="bg-white p-4 rounded-xl border border-slate-200">
+                <div className="bg-white p-5 rounded-xl border border-slate-200">
                   <h3 className="text-sm font-semibold mb-2">Applying Mode</h3>
-                  <div className="h-60">
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={metrics.modeData}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
+                        <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 12 }} />
                         <RechartsTooltip />
-                        <Bar dataKey="value" fill="#6d28d9" radius={[6, 6, 0, 0]}>
+                        <Bar dataKey="value" fill="#2563eb" radius={[6, 6, 0, 0]}>
                           <LabelList dataKey="label" position="top" style={{ fontSize: 11, fill: '#334155' }} />
                         </Bar>
                       </BarChart>
@@ -950,8 +943,8 @@ export default function App() {
 
           {activeTab === 'students' && (
             <div className="space-y-3">
-              <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center">
-                <div className="relative flex-1 min-w-[180px]">
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center">
+                <div className="relative flex-1 min-w-[200px]">
                   <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
                   <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search candidate or POC..." className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
                 </div>
@@ -960,19 +953,19 @@ export default function App() {
                 <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Statuses</option>{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
                 <button type="button" onClick={() => setPendingOnly((p) => !p)} className={`px-2.5 py-1.5 rounded-lg border text-xs ${pendingOnly ? 'bg-amber-50 border-amber-400 text-amber-900' : 'border-slate-300'}`}>Unassigned POC</button>
                 <div className="flex rounded-lg border border-slate-300 overflow-hidden">
-                  <button type="button" onClick={() => setViewMode('cards')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'cards' ? 'bg-violet-700 text-white' : 'bg-white'}`}><LayoutGrid size={13} /></button>
-                  <button type="button" onClick={() => setViewMode('table')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'table' ? 'bg-violet-700 text-white' : 'bg-white'}`}><TableIcon size={13} /></button>
+                  <button type="button" onClick={() => setViewMode('cards')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'cards' ? 'bg-blue-600 text-white' : 'bg-white'}`}><LayoutGrid size={13} /></button>
+                  <button type="button" onClick={() => setViewMode('table')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'table' ? 'bg-blue-600 text-white' : 'bg-white'}`}><TableIcon size={13} /></button>
                 </div>
               </div>
 
               {viewMode === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   {pagedCandidates.map((c) => {
                     const st = c.active_status || 'Active';
                     const nextSt = STATUS_OPTIONS[(STATUS_OPTIONS.indexOf(st) + 1) % STATUS_OPTIONS.length];
                     const pocLabel = normalizePoc(c.poc_name);
                     return (
-                      <div key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white border border-slate-200 hover:border-violet-500 rounded-xl p-3.5 space-y-2">
+                      <div key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white border border-slate-200 hover:border-blue-500 rounded-xl p-4 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="text-sm font-bold">{c.candidate_name}</h3>
                           <div className="flex items-center gap-1">
@@ -982,8 +975,8 @@ export default function App() {
                         </div>
                         <div className="text-xs text-slate-500">{c.team} · {c.applying_mode} · {normalizeEmployee(c.applying_employee)}</div>
                         <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-                          <span className="px-2 py-0.5 rounded bg-violet-50 text-violet-800 font-medium">POC: {pocLabel}</span>
-                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="text-violet-700 font-semibold">Mark Offer</button>
+                          <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">POC: {pocLabel}</span>
+                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="text-blue-600 font-semibold">Mark Offer</button>
                         </div>
                       </div>
                     );
@@ -1019,9 +1012,9 @@ export default function App() {
 
           {activeTab === 'interviews' && (
             <div className="space-y-3">
-              <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center justify-between">
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center justify-between">
                 <div className="flex flex-wrap gap-2 items-center">
-                  <button type="button" onClick={() => setDateFilterOn((v) => !v)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${dateFilterOn ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-slate-300'}`}>
+                  <button type="button" onClick={() => setDateFilterOn((v) => !v)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${dateFilterOn ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-300'}`}>
                     Date Filter {dateFilterOn ? 'ON' : 'OFF'}
                   </button>
                   <button type="button" onClick={() => shiftInterviewDate(-1)} className="p-1.5 rounded-lg border border-slate-300"><ChevronLeft size={14} /></button>
@@ -1031,7 +1024,7 @@ export default function App() {
                   <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">{employeeOptions.map((e) => <option key={e} value={e}>{e === 'ALL' ? 'All Employees' : e}</option>)}</select>
                 </div>
                 {!isViewer && (
-                  <button type="button" onClick={() => openInterviewModal(null, 'single')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-violet-700 text-white text-xs font-semibold">
+                  <button type="button" onClick={() => openInterviewModal(null, 'single')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">
                     <Plus size={14} /> Add Interview
                   </button>
                 )}
@@ -1078,7 +1071,7 @@ export default function App() {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Old POC</th><th className="px-4 py-2.5 whitespace-nowrap">New POC</th><th className="px-4 py-2.5 whitespace-nowrap">Changed By</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pocHistory.map((h, i) => <tr key={h.id || i}><td className="px-4 py-2.5 font-semibold whitespace-nowrap">{h.candidate_name}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.old_poc}</td><td className="px-4 py-2.5 text-violet-700 font-semibold whitespace-nowrap">{h.new_poc}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.changed_by}</td></tr>)}
+                  {pocHistory.map((h, i) => <tr key={h.id || i}><td className="px-4 py-2.5 font-semibold whitespace-nowrap">{h.candidate_name}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.old_poc}</td><td className="px-4 py-2.5 text-blue-700 font-semibold whitespace-nowrap">{h.new_poc}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.changed_by}</td></tr>)}
                 </tbody>
               </table>
             </div>
@@ -1131,27 +1124,29 @@ export default function App() {
         </main>
       </div>
 
-      {/* Right Docked Pulse AI Copilot */}
-      {copilotOpen && (
-        <aside className="hidden xl:flex w-80 shrink-0 sticky top-0 h-screen bg-white border-l border-slate-200 flex-col">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-violet-50/60">
-            <div className="flex items-center gap-2 text-xs font-bold text-violet-900">
-              <Sparkles size={14} /> Docked Pulse AI
-            </div>
-            <button type="button" onClick={() => setCopilotOpen(false)} className="text-slate-500 hover:text-slate-900"><X size={15} /></button>
+      {/* Pulse AI Clarification Chat */}
+      <button type="button" onClick={() => setPulseOpen((v) => !v)} className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-lg">
+        <Sparkles size={14} /> Pulse AI
+      </button>
+
+      {pulseOpen && (
+        <div className="fixed bottom-20 right-5 z-40 w-96 max-w-[92vw] h-[420px] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <span className="text-xs font-bold">Pulse AI Assistant</span>
+            <button type="button" onClick={() => setPulseOpen(false)}><X size={15} /></button>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
             {pulseMessages.map((m, idx) => (
-              <div key={idx} className={`p-2.5 rounded-xl whitespace-pre-line ${m.role === 'user' ? 'ml-6 bg-violet-700 text-white' : 'mr-2 bg-slate-100 text-slate-800'}`}>
+              <div key={idx} className={`p-2.5 rounded-xl whitespace-pre-line ${m.role === 'user' ? 'ml-10 bg-blue-600 text-white' : 'mr-4 bg-slate-100 text-slate-800'}`}>
                 {m.text}
               </div>
             ))}
           </div>
           <div className="p-2.5 border-t border-slate-200 flex gap-2">
             <input value={pulseQuery} onChange={(e) => setPulseQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runPulseQuery()} placeholder="MANJUR / applying / poc / date..." className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
-            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-lg bg-violet-700 text-white text-xs font-semibold">Ask</button>
+            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">Ask</button>
           </div>
-        </aside>
+        </div>
       )}
 
       {/* Add/Edit Student Modal */}
@@ -1181,7 +1176,7 @@ export default function App() {
             <input value={studentForm.applying_employee} onChange={(e) => setStudentForm({ ...studentForm, applying_employee: e.target.value })} placeholder="Applying Employee (Unassigned if blank)" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setStudentModalOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
-              <button type="submit" disabled={savingStudent} className="px-4 py-1.5 rounded-lg bg-violet-700 text-white font-semibold">{savingStudent ? 'Saving...' : 'Save'}</button>
+              <button type="submit" disabled={savingStudent} className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">{savingStudent ? 'Saving...' : 'Save'}</button>
             </div>
           </form>
         </div>
@@ -1197,7 +1192,7 @@ export default function App() {
             <input value={offerForm.role_title} onChange={(e) => setOfferForm({ ...offerForm, role_title: e.target.value })} placeholder="Role Title" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setOfferModalStudent(null)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
-              <button type="submit" disabled={savingOffer} className="px-4 py-1.5 rounded-lg bg-violet-700 text-white font-semibold">Save Offer</button>
+              <button type="submit" disabled={savingOffer} className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Save Offer</button>
             </div>
           </form>
         </div>
@@ -1227,7 +1222,7 @@ export default function App() {
             )}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setInterviewModalOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
-              <button type="submit" disabled={savingInterview} className="px-4 py-1.5 rounded-lg bg-violet-700 text-white font-semibold">{savingInterview ? 'Saving...' : 'Save to Date Filter'}</button>
+              <button type="submit" disabled={savingInterview} className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">{savingInterview ? 'Saving...' : 'Save to Date Filter'}</button>
             </div>
           </form>
         </div>
@@ -1249,7 +1244,7 @@ export default function App() {
             {!isViewer && (
               <div className="flex gap-2 flex-wrap">
                 <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openEditStudentModal(s, e); }} className="px-3 py-1.5 rounded-lg border border-slate-300">Edit / Add-Replace POC</button>
-                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openOfferModal(s, e); }} className="px-3 py-1.5 rounded-lg bg-violet-700 text-white">Mark Offer</button>
+                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openOfferModal(s, e); }} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white">Mark Offer</button>
                 <button type="button" onClick={() => { const s = selectedStudent; setSelectedStudent(null); openInterviewModal(s, 'single'); }} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white">+ Interview</button>
               </div>
             )}
