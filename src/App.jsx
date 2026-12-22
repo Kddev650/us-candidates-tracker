@@ -22,6 +22,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -42,7 +44,7 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-const CHART_COLORS = ['#0d9488', '#0284c7', '#4f46e5', '#d97706', '#059669', '#6366f1'];
+const CHART_COLORS = ['#6d28d9', '#0284c7', '#0d9488', '#d97706', '#4f46e5', '#16a34a'];
 const PAGE_SIZE = 24;
 
 const TEAM_OPTIONS = ['Uday Team', 'Sandeep Team'];
@@ -80,7 +82,7 @@ function normalizePoc(val) {
   return s;
 }
 
-function exportToCSV(rows, filename = 'bento_students_export.csv') {
+function exportToCSV(rows, filename = 'copilot_students_export.csv') {
   if (!rows || rows.length === 0) return;
   const headers = Object.keys(rows[0]);
   const csvContent = [
@@ -115,13 +117,13 @@ function parseWhatsAppLines(rawText, defaultDate) {
     });
 }
 
-function BentoLogo({ size = 32 }) {
+function CopilotLogo({ size = 32 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-label="Bento Studio Logo">
-      <rect width="36" height="36" rx="11" fill="#0D9488" />
-      <rect x="8" y="8" width="11" height="11" rx="3" fill="#FFFFFF" />
-      <rect x="21" y="8" width="7" height="20" rx="3" fill="#99F6E4" />
-      <rect x="8" y="21" width="11" height="7" rx="3" fill="#CCFBF1" />
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-label="Split-Rail Copilot Logo">
+      <rect width="36" height="36" rx="10" fill="#6D28D9" />
+      <rect x="7" y="8" width="14" height="20" rx="4" fill="#EDE9FE" />
+      <rect x="24" y="8" width="5" height="20" rx="2.5" fill="#A78BFA" />
+      <circle cx="14" cy="18" r="3" fill="#6D28D9" />
     </svg>
   );
 }
@@ -160,6 +162,7 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('summary');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(true);
   const [candidates, setCandidates] = useState([]);
   const [interviews, setInterviews] = useState([]);
   const [offers, setOffers] = useState([]);
@@ -212,14 +215,13 @@ export default function App() {
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [roleUpdatingId, setRoleUpdatingId] = useState(null);
 
-  // Pulse AI (Clarification-first chat — never filters table)
-  const [pulseOpen, setPulseOpen] = useState(false);
+  // Docked Pulse AI (Clarification-first chat — never filters table)
   const [pulseQuery, setPulseQuery] = useState('');
   const [pulseContextCandidate, setPulseContextCandidate] = useState(null);
   const [pulseMessages, setPulseMessages] = useState([
     {
       role: 'assistant',
-      text: 'Bento Pulse AI ready. Type a candidate name (e.g. MANJUR) — I will ask what exact detail you want.',
+      text: 'Docked Pulse AI ready. Type a candidate name (e.g. MANJUR) — I will ask what exact detail you want.',
     },
   ]);
 
@@ -746,27 +748,27 @@ export default function App() {
     });
   }, [interviews, dateFilterOn, interviewDayFilter, pocFilter, employeeFilter]);
 
-  if (authLoading) return <div className="min-h-screen flex items-center justify-center bg-[#F5F5F4] text-stone-600">Loading...</div>;
+  if (authLoading) return <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] text-slate-600">Loading...</div>;
 
   if (!session) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F5F5F4] p-4">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-xl p-8">
+      <div className="min-h-screen flex items-center justify-center bg-[#F1F5F9] p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8">
           <div className="flex items-center gap-3 mb-6">
-            <BentoLogo size={38} />
+            <CopilotLogo size={38} />
             <div>
-              <h1 className="text-xl font-bold text-stone-900">Bento Studio</h1>
-              <p className="text-xs text-stone-500">30m Auto-Lock · OTP · Viewer Sign-Up</p>
+              <h1 className="text-xl font-bold text-slate-900">Split-Rail Copilot</h1>
+              <p className="text-xs text-slate-500">30m Auto-Lock · OTP · Viewer Sign-Up</p>
             </div>
           </div>
 
-          <div className="flex rounded-xl bg-stone-100 p-1 mb-5">
+          <div className="flex rounded-lg bg-slate-100 p-1 mb-5">
             {['otp', 'password', 'signup'].map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => { setAuthMode(m); setOtpStep(false); setAuthErr(''); setAuthMsg(''); }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg ${authMode === m ? 'bg-white shadow-sm text-teal-700' : 'text-stone-600'}`}
+                className={`flex-1 py-2 text-xs font-semibold rounded-md ${authMode === m ? 'bg-white shadow-sm text-violet-700' : 'text-slate-600'}`}
               >
                 {m === 'signup' ? 'Sign Up (Viewer)' : m === 'otp' ? 'Email OTP' : 'Password'}
               </button>
@@ -775,28 +777,28 @@ export default function App() {
 
           {authMode === 'otp' && (
             <form onSubmit={otpStep ? handleVerifyOtp : handleOtpLogin} className="space-y-3">
-              <input type="email" required disabled={otpStep} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              {otpStep && <input type="text" required value={otpCode} onChange={(e) => setOtpCode(e.target.value)} placeholder="6-digit OTP" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm tracking-widest" />}
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold">{submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}</button>
+              <input type="email" required disabled={otpStep} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              {otpStep && <input type="text" required value={otpCode} onChange={(e) => setOtpCode(e.target.value)} placeholder="6-digit OTP" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tracking-widest" />}
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-sm font-semibold">{submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}</button>
             </form>
           )}
           {authMode === 'password' && (
             <form onSubmit={handlePasswordLogin} className="space-y-3">
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold">{submittingAuth ? 'Signing in...' : 'Sign In'}</button>
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-sm font-semibold">{submittingAuth ? 'Signing in...' : 'Sign In'}</button>
             </form>
           )}
           {authMode === 'signup' && (
             <form onSubmit={handleViewerSignup} className="space-y-3">
-              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 chars)" className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold">{submittingAuth ? 'Creating...' : 'Create Viewer Account'}</button>
+              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full name" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 chars)" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+              <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-sm font-semibold">{submittingAuth ? 'Creating...' : 'Create Viewer Account'}</button>
             </form>
           )}
-          {authMsg && <p className="mt-3 text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-xl">{authMsg}</p>}
-          {authErr && <p className="mt-3 text-xs text-rose-700 bg-rose-50 p-2.5 rounded-xl">{authErr}</p>}
+          {authMsg && <p className="mt-3 text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{authMsg}</p>}
+          {authErr && <p className="mt-3 text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{authErr}</p>}
         </div>
       </div>
     );
@@ -814,20 +816,20 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex bg-[#F5F5F4] text-stone-900">
-      <aside className={`fixed inset-y-0 left-0 z-30 w-64 bg-white border-r border-stone-200 flex flex-col shrink-0 lg:sticky lg:top-0 lg:h-screen transition-transform lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="p-5 border-b border-stone-100 flex items-center justify-between">
+    <div className="min-h-screen flex bg-[#F1F5F9] text-slate-900">
+      <aside className={`fixed inset-y-0 left-0 z-30 w-60 bg-white border-r border-slate-200 flex flex-col shrink-0 lg:sticky lg:top-0 lg:h-screen transition-transform lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <BentoLogo size={32} />
+            <CopilotLogo size={30} />
             <div>
-              <div className="text-sm font-bold text-stone-900 leading-tight">Bento Studio</div>
-              <span className="text-[10px] font-semibold uppercase text-teal-700">{roleUpper}</span>
+              <div className="text-sm font-bold text-slate-900 leading-tight">Copilot</div>
+              <span className="text-[10px] font-semibold uppercase text-violet-700">{roleUpper}</span>
             </div>
           </div>
-          <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-stone-400"><X size={18} /></button>
+          <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden text-slate-400"><X size={18} /></button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -836,17 +838,17 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-teal-600 text-white shadow-sm' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'}`}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition ${active ? 'bg-violet-700 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
               >
-                <Icon size={16} /> <span className="truncate">{item.label}</span>
+                <Icon size={15} /> <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-stone-100">
-          <div className="text-[11px] text-stone-500 truncate mb-2">{session.user.email}</div>
-          <button type="button" onClick={async () => { await supabase.auth.signOut(); setSession(null); }} className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-stone-100 hover:bg-rose-600 hover:text-white text-xs font-semibold">
+        <div className="p-3.5 border-t border-slate-100">
+          <div className="text-[11px] text-slate-500 truncate mb-2">{session.user.email}</div>
+          <button type="button" onClick={async () => { await supabase.auth.signOut(); setSession(null); }} className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-xs font-semibold">
             <LogOut size={13} /> Logout
           </button>
         </div>
@@ -854,47 +856,50 @@ export default function App() {
 
       <div className="flex-1 flex flex-col min-w-0">
         {undoToast && (
-          <div className="sticky top-0 z-40 bg-stone-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
+          <div className="sticky top-0 z-40 bg-slate-900 text-white px-4 py-2 flex items-center justify-between text-xs">
             <span>{undoToast.message}</span>
             <div className="flex gap-2">
-              <button type="button" onClick={async () => { const fn = undoToast.onUndo; clearTimeout(undoTimerRef.current); setUndoToast(null); await fn(); }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-teal-500 text-stone-950 font-bold"><Undo2 size={12} /> Undo</button>
+              <button type="button" onClick={async () => { const fn = undoToast.onUndo; clearTimeout(undoTimerRef.current); setUndoToast(null); await fn(); }} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-500 font-semibold"><Undo2 size={12} /> Undo</button>
               <button type="button" onClick={() => setUndoToast(null)}><X size={14} /></button>
             </div>
           </div>
         )}
 
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden p-1.5 rounded-lg border border-stone-200"><Menu size={18} /></button>
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden p-1.5 rounded border border-slate-200"><Menu size={18} /></button>
             <div>
               <h1 className="text-base font-bold capitalize">{activeTab.replace('_', ' ')}</h1>
-              <p className="text-xs text-stone-500">{metrics.activeCount} Active · {metrics.todayInterviewCount} Today Interviews · {metrics.totalOffers} Offers · 30m Lock</p>
+              <p className="text-xs text-slate-500">{metrics.activeCount} Active · {metrics.todayInterviewCount} Today Interviews · {metrics.totalOffers} Offers · 30m Lock</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {!isViewer && (
-              <button type="button" onClick={openAddStudentModal} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-semibold">
+              <button type="button" onClick={openAddStudentModal} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-violet-700 text-white text-xs font-semibold">
                 <Plus size={14} /> Add Student
               </button>
             )}
-            <button type="button" onClick={() => fetchAllData(session.user)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-stone-200 bg-white text-xs font-medium">
+            <button type="button" onClick={() => fetchAllData(session.user)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
               <RefreshCw size={13} className={dataLoading ? 'animate-spin' : ''} /> Refresh
             </button>
             {activeTab === 'students' && (
-              <button type="button" onClick={() => exportToCSV(filteredCandidates, 'bento_students.csv')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-stone-200 bg-white text-xs font-medium">
+              <button type="button" onClick={() => exportToCSV(filteredCandidates, 'copilot_students.csv')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
                 <Download size={13} /> CSV
               </button>
             )}
+            <button type="button" onClick={() => setCopilotOpen((v) => !v)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 text-violet-800 text-xs font-semibold">
+              {copilotOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />} Pulse AI
+            </button>
           </div>
         </header>
 
-        <main className="p-4 lg:p-6 space-y-5 flex-1">
-          {simpleToast && <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">{simpleToast}</div>}
-          {dataError && <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">{dataError}</div>}
+        <main className="p-4 space-y-4 flex-1">
+          {simpleToast && <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">{simpleToast}</div>}
+          {dataError && <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">{dataError}</div>}
 
           {activeTab === 'summary' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
                 {[
                   { label: 'Active Students', val: metrics.activeCount, sub: `Uday ${metrics.udayTotal} · Sandeep ${metrics.sandeepTotal}` },
                   { label: 'Total Students', val: metrics.total, sub: `Auto-Apply ${metrics.autoPct}%` },
@@ -902,20 +907,20 @@ export default function App() {
                   { label: 'POCs Assigned', val: metrics.pocCount, sub: 'In student cards' },
                   { label: 'Offers', val: metrics.totalOffers, sub: 'Logged offers' },
                 ].map((k) => (
-                  <div key={k.label} className="bg-white border border-stone-200/80 rounded-2xl p-4 shadow-sm">
-                    <div className="text-[11px] font-semibold uppercase text-stone-500">{k.label}</div>
-                    <div className="text-2xl font-bold mt-1 text-stone-900">{k.val}</div>
-                    <div className="text-[11px] text-stone-500 mt-1">{k.sub}</div>
+                  <div key={k.label} className="bg-white border border-slate-200 rounded-xl p-3.5">
+                    <div className="text-[11px] font-semibold uppercase text-slate-500">{k.label}</div>
+                    <div className="text-2xl font-bold mt-1 text-slate-900">{k.val}</div>
+                    <div className="text-[11px] text-slate-500 mt-1">{k.sub}</div>
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-sm">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <div className="bg-white p-4 rounded-xl border border-slate-200">
                   <h3 className="text-sm font-semibold mb-2">Team Split</h3>
-                  <div className="h-64">
+                  <div className="h-60">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={metrics.teamData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85} label>
+                        <Pie data={metrics.teamData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} label>
                           {metrics.teamData.map((_e, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                         </Pie>
                         <RechartsTooltip />
@@ -923,17 +928,17 @@ export default function App() {
                     </ResponsiveContainer>
                   </div>
                 </div>
-                <div className="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-sm">
+                <div className="bg-white p-4 rounded-xl border border-slate-200">
                   <h3 className="text-sm font-semibold mb-2">Applying Mode</h3>
-                  <div className="h-64">
+                  <div className="h-60">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={metrics.modeData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
-                        <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                        <YAxis tick={{ fontSize: 12 }} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
                         <RechartsTooltip />
-                        <Bar dataKey="value" fill="#0d9488" radius={[8, 8, 0, 0]}>
-                          <LabelList dataKey="label" position="top" style={{ fontSize: 11, fill: '#44403c' }} />
+                        <Bar dataKey="value" fill="#6d28d9" radius={[6, 6, 0, 0]}>
+                          <LabelList dataKey="label" position="top" style={{ fontSize: 11, fill: '#334155' }} />
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
@@ -945,52 +950,52 @@ export default function App() {
 
           {activeTab === 'students' && (
             <div className="space-y-3">
-              <div className="bg-white p-3.5 rounded-2xl border border-stone-200 flex flex-wrap gap-2 items-center">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search size={14} className="absolute left-3 top-2.5 text-stone-400" />
-                  <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search candidate or POC..." className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-stone-300 text-xs" />
+              <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                  <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search candidate or POC..." className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
                 </div>
-                <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs bg-white"><option value="ALL">All Teams</option>{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
-                <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs bg-white"><option value="ALL">All Modes</option>{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs bg-white"><option value="ALL">All Statuses</option>{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
-                <button type="button" onClick={() => setPendingOnly((p) => !p)} className={`px-2.5 py-1.5 rounded-xl border text-xs ${pendingOnly ? 'bg-amber-50 border-amber-400 text-amber-900' : 'border-stone-300'}`}>Unassigned POC</button>
-                <div className="flex rounded-xl border border-stone-300 overflow-hidden">
-                  <button type="button" onClick={() => setViewMode('cards')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'cards' ? 'bg-teal-600 text-white' : 'bg-white'}`}><LayoutGrid size={13} /></button>
-                  <button type="button" onClick={() => setViewMode('table')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'table' ? 'bg-teal-600 text-white' : 'bg-white'}`}><TableIcon size={13} /></button>
+                <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Teams</option>{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+                <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Modes</option>{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All Statuses</option>{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                <button type="button" onClick={() => setPendingOnly((p) => !p)} className={`px-2.5 py-1.5 rounded-lg border text-xs ${pendingOnly ? 'bg-amber-50 border-amber-400 text-amber-900' : 'border-slate-300'}`}>Unassigned POC</button>
+                <div className="flex rounded-lg border border-slate-300 overflow-hidden">
+                  <button type="button" onClick={() => setViewMode('cards')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'cards' ? 'bg-violet-700 text-white' : 'bg-white'}`}><LayoutGrid size={13} /></button>
+                  <button type="button" onClick={() => setViewMode('table')} className={`px-2.5 py-1.5 text-xs ${viewMode === 'table' ? 'bg-violet-700 text-white' : 'bg-white'}`}><TableIcon size={13} /></button>
                 </div>
               </div>
 
               {viewMode === 'cards' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {pagedCandidates.map((c) => {
                     const st = c.active_status || 'Active';
                     const nextSt = STATUS_OPTIONS[(STATUS_OPTIONS.indexOf(st) + 1) % STATUS_OPTIONS.length];
                     const pocLabel = normalizePoc(c.poc_name);
                     return (
-                      <div key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white border border-stone-200 hover:border-teal-500 rounded-2xl p-4 space-y-2 shadow-sm">
+                      <div key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white border border-slate-200 hover:border-violet-500 rounded-xl p-3.5 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="text-sm font-bold">{c.candidate_name}</h3>
                           <div className="flex items-center gap-1">
-                            {!isViewer && <button type="button" onClick={(e) => openEditStudentModal(c, e)} className="p-1 rounded-lg border border-stone-200"><Pencil size={11} /></button>}
-                            <button type="button" disabled={isViewer} onClick={(e) => handleInlineStatusChange(c, nextSt, e)} className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${st === 'Active' ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-100 text-stone-700'}`}>{st}</button>
+                            {!isViewer && <button type="button" onClick={(e) => openEditStudentModal(c, e)} className="p-1 rounded border border-slate-200"><Pencil size={11} /></button>}
+                            <button type="button" disabled={isViewer} onClick={(e) => handleInlineStatusChange(c, nextSt, e)} className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${st === 'Active' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{st}</button>
                           </div>
                         </div>
-                        <div className="text-xs text-stone-500">{c.team} · {c.applying_mode} · {normalizeEmployee(c.applying_employee)}</div>
-                        <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-xs">
-                          <span className="px-2 py-0.5 rounded-lg bg-teal-50 text-teal-800 font-medium">POC: {pocLabel}</span>
-                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="text-teal-700 font-semibold">Mark Offer</button>
+                        <div className="text-xs text-slate-500">{c.team} · {c.applying_mode} · {normalizeEmployee(c.applying_employee)}</div>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                          <span className="px-2 py-0.5 rounded bg-violet-50 text-violet-800 font-medium">POC: {pocLabel}</span>
+                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="text-violet-700 font-semibold">Mark Offer</button>
                         </div>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-stone-50 text-stone-600"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Team · Mode</th><th className="px-4 py-2.5 whitespace-nowrap">POC</th><th className="px-4 py-2.5 whitespace-nowrap">Status</th></tr></thead>
-                    <tbody className="divide-y divide-stone-100">
+                    <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Team · Mode</th><th className="px-4 py-2.5 whitespace-nowrap">POC</th><th className="px-4 py-2.5 whitespace-nowrap">Status</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
                       {pagedCandidates.map((c) => (
-                        <tr key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer hover:bg-stone-50">
+                        <tr key={c.id} onClick={() => setSelectedStudent(c)} className="cursor-pointer hover:bg-slate-50">
                           <td className="px-4 py-2.5 font-semibold whitespace-nowrap">{c.candidate_name}</td>
                           <td className="px-4 py-2.5 whitespace-nowrap">{c.team} · {c.applying_mode}</td>
                           <td className="px-4 py-2.5 whitespace-nowrap">{normalizePoc(c.poc_name)}</td>
@@ -1002,11 +1007,11 @@ export default function App() {
                 </div>
               )}
 
-              <div className="bg-white px-4 py-2.5 rounded-2xl border border-stone-200 flex items-center justify-between text-xs">
+              <div className="bg-white px-4 py-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
                 <span>Page {safePage} of {totalPages} ({filteredCandidates.length})</span>
                 <div className="flex gap-2">
-                  <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => p - 1)} className="px-2.5 py-1 rounded-lg border border-stone-300 disabled:opacity-40"><ChevronLeft size={13} /></button>
-                  <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => p + 1)} className="px-2.5 py-1 rounded-lg border border-stone-300 disabled:opacity-40"><ChevronRight size={13} /></button>
+                  <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => p - 1)} className="px-2.5 py-1 rounded border border-slate-300 disabled:opacity-40"><ChevronLeft size={13} /></button>
+                  <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => p + 1)} className="px-2.5 py-1 rounded border border-slate-300 disabled:opacity-40"><ChevronRight size={13} /></button>
                 </div>
               </div>
             </div>
@@ -1014,28 +1019,28 @@ export default function App() {
 
           {activeTab === 'interviews' && (
             <div className="space-y-3">
-              <div className="bg-white p-3.5 rounded-2xl border border-stone-200 flex flex-wrap gap-2 items-center justify-between">
+              <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2 items-center justify-between">
                 <div className="flex flex-wrap gap-2 items-center">
-                  <button type="button" onClick={() => setDateFilterOn((v) => !v)} className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${dateFilterOn ? 'bg-teal-600 text-white border-teal-600' : 'bg-white border-stone-300'}`}>
+                  <button type="button" onClick={() => setDateFilterOn((v) => !v)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${dateFilterOn ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-slate-300'}`}>
                     Date Filter {dateFilterOn ? 'ON' : 'OFF'}
                   </button>
-                  <button type="button" onClick={() => shiftInterviewDate(-1)} className="p-1.5 rounded-xl border border-stone-300"><ChevronLeft size={14} /></button>
-                  <input type="date" value={interviewDayFilter} onChange={(e) => { setInterviewDayFilter(e.target.value); setDateFilterOn(true); }} className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs" />
-                  <button type="button" onClick={() => shiftInterviewDate(1)} className="p-1.5 rounded-xl border border-stone-300"><ChevronRight size={14} /></button>
-                  <select value={pocFilter} onChange={(e) => setPocFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs bg-white"><option value="ALL">All POCs</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select>
-                  <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs bg-white">{employeeOptions.map((e) => <option key={e} value={e}>{e === 'ALL' ? 'All Employees' : e}</option>)}</select>
+                  <button type="button" onClick={() => shiftInterviewDate(-1)} className="p-1.5 rounded-lg border border-slate-300"><ChevronLeft size={14} /></button>
+                  <input type="date" value={interviewDayFilter} onChange={(e) => { setInterviewDayFilter(e.target.value); setDateFilterOn(true); }} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+                  <button type="button" onClick={() => shiftInterviewDate(1)} className="p-1.5 rounded-lg border border-slate-300"><ChevronRight size={14} /></button>
+                  <select value={pocFilter} onChange={(e) => setPocFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="ALL">All POCs</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select>
+                  <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">{employeeOptions.map((e) => <option key={e} value={e}>{e === 'ALL' ? 'All Employees' : e}</option>)}</select>
                 </div>
                 {!isViewer && (
-                  <button type="button" onClick={() => openInterviewModal(null, 'single')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-semibold">
+                  <button type="button" onClick={() => openInterviewModal(null, 'single')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-violet-700 text-white text-xs font-semibold">
                     <Plus size={14} /> Add Interview
                   </button>
                 )}
               </div>
 
-              <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+              <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-stone-50 text-stone-600"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Client / Role</th><th className="px-4 py-2.5 whitespace-nowrap">Date</th><th className="px-4 py-2.5 whitespace-nowrap">POC</th><th className="px-4 py-2.5 whitespace-nowrap">Status</th></tr></thead>
-                  <tbody className="divide-y divide-stone-100">
+                  <thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Client / Role</th><th className="px-4 py-2.5 whitespace-nowrap">Date</th><th className="px-4 py-2.5 whitespace-nowrap">POC</th><th className="px-4 py-2.5 whitespace-nowrap">Status</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
                     {filteredInterviews.map((item, i) => (
                       <tr key={item.id || i}>
                         <td className="px-4 py-2.5 font-semibold whitespace-nowrap">{item.candidate_name}</td>
@@ -1052,16 +1057,16 @@ export default function App() {
           )}
 
           {activeTab === 'employees' && (
-            <div className="bg-white rounded-2xl border border-stone-200 p-4 text-xs">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs">
               <b>Applied By:</b> {employeeOptions.filter((x) => x !== 'ALL').join(', ') || 'Unassigned'}
             </div>
           )}
 
           {activeTab === 'offers' && (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-stone-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Client</th><th className="px-4 py-2.5 whitespace-nowrap">Status</th></tr></thead>
-                <tbody className="divide-y divide-stone-100">
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Client</th><th className="px-4 py-2.5 whitespace-nowrap">Status</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
                   {offers.map((o, i) => <tr key={o.id || i}><td className="px-4 py-2.5 font-semibold whitespace-nowrap">{o.candidate_name}</td><td className="px-4 py-2.5 whitespace-nowrap">{o.company_client || '-'}</td><td className="px-4 py-2.5 text-emerald-700 font-semibold whitespace-nowrap">{o.status}</td></tr>)}
                 </tbody>
               </table>
@@ -1069,21 +1074,21 @@ export default function App() {
           )}
 
           {activeTab === 'poc_history' && (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-stone-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Old POC</th><th className="px-4 py-2.5 whitespace-nowrap">New POC</th><th className="px-4 py-2.5 whitespace-nowrap">Changed By</th></tr></thead>
-                <tbody className="divide-y divide-stone-100">
-                  {pocHistory.map((h, i) => <tr key={h.id || i}><td className="px-4 py-2.5 font-semibold whitespace-nowrap">{h.candidate_name}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.old_poc}</td><td className="px-4 py-2.5 text-teal-700 font-semibold whitespace-nowrap">{h.new_poc}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.changed_by}</td></tr>)}
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Candidate</th><th className="px-4 py-2.5 whitespace-nowrap">Old POC</th><th className="px-4 py-2.5 whitespace-nowrap">New POC</th><th className="px-4 py-2.5 whitespace-nowrap">Changed By</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pocHistory.map((h, i) => <tr key={h.id || i}><td className="px-4 py-2.5 font-semibold whitespace-nowrap">{h.candidate_name}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.old_poc}</td><td className="px-4 py-2.5 text-violet-700 font-semibold whitespace-nowrap">{h.new_poc}</td><td className="px-4 py-2.5 whitespace-nowrap">{h.changed_by}</td></tr>)}
                 </tbody>
               </table>
             </div>
           )}
 
           {activeTab === 'logs' && (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-stone-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Actor</th><th className="px-4 py-2.5 whitespace-nowrap">Action</th><th className="px-4 py-2.5 whitespace-nowrap">Details</th></tr></thead>
-                <tbody className="divide-y divide-stone-100">
+                <thead className="bg-slate-50"><tr><th className="px-4 py-2.5 whitespace-nowrap">Actor</th><th className="px-4 py-2.5 whitespace-nowrap">Action</th><th className="px-4 py-2.5 whitespace-nowrap">Details</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
                   {activityLogs.map((l, i) => <tr key={l.id || i}><td className="px-4 py-2.5 whitespace-nowrap">{l.actor_email}</td><td className="px-4 py-2.5 font-semibold whitespace-nowrap">{l.action}</td><td className="px-4 py-2.5 whitespace-nowrap">{l.details}</td></tr>)}
                 </tbody>
               </table>
@@ -1091,22 +1096,22 @@ export default function App() {
           )}
 
           {activeTab === 'users' && (
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-stone-50 text-stone-600">
+                <thead className="bg-slate-50 text-slate-600">
                   <tr>
                     <th className="px-4 py-2.5 whitespace-nowrap">User / Email</th>
                     <th className="px-4 py-2.5 whitespace-nowrap">Role</th>
                     <th className="px-4 py-2.5 whitespace-nowrap">POCs Count</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100">
+                <tbody className="divide-y divide-slate-100">
                   {profilesList.map((p) => (
                     <tr key={p.id}>
                       <td className="px-4 py-2.5 font-medium whitespace-nowrap">{p.email || p.full_name}</td>
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         {isSuperAdmin ? (
-                          <select disabled={roleUpdatingId === p.id} value={p.role || 'viewer'} onChange={(e) => handleRoleChange(p.id, e.target.value)} className="px-2 py-1 rounded-lg border border-stone-300 bg-white">
+                          <select disabled={roleUpdatingId === p.id} value={p.role || 'viewer'} onChange={(e) => handleRoleChange(p.id, e.target.value)} className="px-2 py-1 rounded border border-slate-300 bg-white">
                             <option value="super_admin">super_admin</option>
                             <option value="team_admin">team_admin</option>
                             <option value="employee">employee</option>
@@ -1126,59 +1131,57 @@ export default function App() {
         </main>
       </div>
 
-      {/* Pulse AI Clarification Chat */}
-      <button type="button" onClick={() => setPulseOpen((v) => !v)} className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-lg">
-        <Sparkles size={14} /> Pulse AI
-      </button>
-
-      {pulseOpen && (
-        <div className="fixed bottom-20 right-5 z-40 w-96 max-w-[92vw] h-[420px] flex flex-col bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between bg-stone-50">
-            <span className="text-xs font-bold">Pulse AI Assistant</span>
-            <button type="button" onClick={() => setPulseOpen(false)}><X size={15} /></button>
+      {/* Right Docked Pulse AI Copilot */}
+      {copilotOpen && (
+        <aside className="hidden xl:flex w-80 shrink-0 sticky top-0 h-screen bg-white border-l border-slate-200 flex-col">
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-violet-50/60">
+            <div className="flex items-center gap-2 text-xs font-bold text-violet-900">
+              <Sparkles size={14} /> Docked Pulse AI
+            </div>
+            <button type="button" onClick={() => setCopilotOpen(false)} className="text-slate-500 hover:text-slate-900"><X size={15} /></button>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
             {pulseMessages.map((m, idx) => (
-              <div key={idx} className={`p-2.5 rounded-xl whitespace-pre-line ${m.role === 'user' ? 'ml-10 bg-teal-600 text-white' : 'mr-4 bg-stone-100 text-stone-800'}`}>
+              <div key={idx} className={`p-2.5 rounded-xl whitespace-pre-line ${m.role === 'user' ? 'ml-6 bg-violet-700 text-white' : 'mr-2 bg-slate-100 text-slate-800'}`}>
                 {m.text}
               </div>
             ))}
           </div>
-          <div className="p-2.5 border-t border-stone-200 flex gap-2">
-            <input value={pulseQuery} onChange={(e) => setPulseQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runPulseQuery()} placeholder="MANJUR / applying / poc / date..." className="flex-1 px-3 py-1.5 rounded-xl border border-stone-300 text-xs" />
-            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-semibold">Ask</button>
+          <div className="p-2.5 border-t border-slate-200 flex gap-2">
+            <input value={pulseQuery} onChange={(e) => setPulseQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runPulseQuery()} placeholder="MANJUR / applying / poc / date..." className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-lg bg-violet-700 text-white text-xs font-semibold">Ask</button>
           </div>
-        </div>
+        </aside>
       )}
 
-      {/* Add/Edit Student Modal (Direct POC Add/Replace + Unassigned normalize) */}
+      {/* Add/Edit Student Modal */}
       {studentModalOpen && !isViewer && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <form onSubmit={handleSaveStudent} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs">
             <div className="flex justify-between items-center"><h3 className="text-sm font-bold">{studentForm.id ? 'Edit Student' : 'Add Student'}</h3><button type="button" onClick={() => setStudentModalOpen(false)}><X size={16} /></button></div>
-            <input required value={studentForm.candidate_name} onChange={(e) => setStudentForm({ ...studentForm, candidate_name: e.target.value })} placeholder="Candidate Name *" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
+            <input required value={studentForm.candidate_name} onChange={(e) => setStudentForm({ ...studentForm, candidate_name: e.target.value })} placeholder="Candidate Name *" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="grid grid-cols-2 gap-2">
-              <select value={studentForm.team} onChange={(e) => setStudentForm({ ...studentForm, team: e.target.value })} className="px-3 py-2 rounded-xl border border-stone-300 bg-white">{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
-              <select value={studentForm.applying_mode} onChange={(e) => setStudentForm({ ...studentForm, applying_mode: e.target.value })} className="px-3 py-2 rounded-xl border border-stone-300 bg-white">{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
+              <select value={studentForm.team} onChange={(e) => setStudentForm({ ...studentForm, team: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">{TEAM_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+              <select value={studentForm.applying_mode} onChange={(e) => setStudentForm({ ...studentForm, applying_mode: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">{MODE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[11px] text-stone-500 mb-1">POC (Add / Replace)</label>
-                <input list="poc-datalist" value={studentForm.poc_name} onChange={(e) => setStudentForm({ ...studentForm, poc_name: e.target.value })} placeholder="Type or pick POC" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
+                <label className="block text-[11px] text-slate-500 mb-1">POC (Add / Replace)</label>
+                <input list="poc-datalist" value={studentForm.poc_name} onChange={(e) => setStudentForm({ ...studentForm, poc_name: e.target.value })} placeholder="Type or pick POC" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
                 <datalist id="poc-datalist">
                   <option value="Unassigned" />
                   {pocOptions.map((p) => <option key={p} value={p} />)}
                 </datalist>
               </div>
               <div>
-                <label className="block text-[11px] text-stone-500 mb-1">Status</label>
-                <select value={studentForm.active_status} onChange={(e) => setStudentForm({ ...studentForm, active_status: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                <label className="block text-[11px] text-slate-500 mb-1">Status</label>
+                <select value={studentForm.active_status} onChange={(e) => setStudentForm({ ...studentForm, active_status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
               </div>
             </div>
-            <input value={studentForm.applying_employee} onChange={(e) => setStudentForm({ ...studentForm, applying_employee: e.target.value })} placeholder="Applying Employee (Unassigned if blank)" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
+            <input value={studentForm.applying_employee} onChange={(e) => setStudentForm({ ...studentForm, applying_employee: e.target.value })} placeholder="Applying Employee (Unassigned if blank)" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setStudentModalOpen(false)} className="px-3 py-1.5 rounded-xl border border-stone-300">Cancel</button>
-              <button type="submit" disabled={savingStudent} className="px-4 py-1.5 rounded-xl bg-teal-600 text-white font-semibold">{savingStudent ? 'Saving...' : 'Save'}</button>
+              <button type="button" onClick={() => setStudentModalOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
+              <button type="submit" disabled={savingStudent} className="px-4 py-1.5 rounded-lg bg-violet-700 text-white font-semibold">{savingStudent ? 'Saving...' : 'Save'}</button>
             </div>
           </form>
         </div>
@@ -1189,12 +1192,12 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <form onSubmit={handleSaveOffer} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 shadow-2xl text-xs">
             <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Mark Offer — {offerModalStudent.candidate_name}</h3><button type="button" onClick={() => setOfferModalStudent(null)}><X size={16} /></button></div>
-            <select value={offerForm.status} onChange={(e) => setOfferForm({ ...offerForm, status: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">{OFFER_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
-            <input value={offerForm.company_client} onChange={(e) => setOfferForm({ ...offerForm, company_client: e.target.value })} placeholder="Company / Client" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
-            <input value={offerForm.role_title} onChange={(e) => setOfferForm({ ...offerForm, role_title: e.target.value })} placeholder="Role Title" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
+            <select value={offerForm.status} onChange={(e) => setOfferForm({ ...offerForm, status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">{OFFER_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+            <input value={offerForm.company_client} onChange={(e) => setOfferForm({ ...offerForm, company_client: e.target.value })} placeholder="Company / Client" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+            <input value={offerForm.role_title} onChange={(e) => setOfferForm({ ...offerForm, role_title: e.target.value })} placeholder="Role Title" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setOfferModalStudent(null)} className="px-3 py-1.5 rounded-xl border border-stone-300">Cancel</button>
-              <button type="submit" disabled={savingOffer} className="px-4 py-1.5 rounded-xl bg-teal-600 text-white font-semibold">Save Offer</button>
+              <button type="button" onClick={() => setOfferModalStudent(null)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
+              <button type="submit" disabled={savingOffer} className="px-4 py-1.5 rounded-lg bg-violet-700 text-white font-semibold">Save Offer</button>
             </div>
           </form>
         </div>
@@ -1205,26 +1208,26 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <form onSubmit={handleSaveInterview} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs">
             <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Add Interview</h3><button type="button" onClick={() => setInterviewModalOpen(false)}><X size={16} /></button></div>
-            <div className="flex rounded-xl bg-stone-100 p-1">
-              <button type="button" onClick={() => setInterviewModalMode('single')} className={`flex-1 py-1.5 rounded-lg font-semibold ${interviewModalMode === 'single' ? 'bg-white shadow-sm' : ''}`}>Single</button>
-              <button type="button" onClick={() => setInterviewModalMode('bulk')} className={`flex-1 py-1.5 rounded-lg font-semibold ${interviewModalMode === 'bulk' ? 'bg-white shadow-sm' : ''}`}>Bulk Paste (WhatsApp)</button>
+            <div className="flex rounded-lg bg-slate-100 p-1">
+              <button type="button" onClick={() => setInterviewModalMode('single')} className={`flex-1 py-1.5 rounded-md font-semibold ${interviewModalMode === 'single' ? 'bg-white shadow-sm' : ''}`}>Single</button>
+              <button type="button" onClick={() => setInterviewModalMode('bulk')} className={`flex-1 py-1.5 rounded-md font-semibold ${interviewModalMode === 'bulk' ? 'bg-white shadow-sm' : ''}`}>Bulk Paste (WhatsApp)</button>
             </div>
             {interviewModalMode === 'single' ? (
               <>
-                <input required value={interviewForm.candidate_name} onChange={(e) => setInterviewForm({ ...interviewForm, candidate_name: e.target.value })} placeholder="Candidate Name" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
-                <input type="date" required value={interviewForm.interview_date} onChange={(e) => setInterviewForm({ ...interviewForm, interview_date: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-stone-300" />
-                <input value={interviewForm.company_client} onChange={(e) => setInterviewForm({ ...interviewForm, company_client: e.target.value })} placeholder="Client" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
-                <input value={interviewForm.poc_name} onChange={(e) => setInterviewForm({ ...interviewForm, poc_name: e.target.value })} placeholder="POC" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
+                <input required value={interviewForm.candidate_name} onChange={(e) => setInterviewForm({ ...interviewForm, candidate_name: e.target.value })} placeholder="Candidate Name" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <input type="date" required value={interviewForm.interview_date} onChange={(e) => setInterviewForm({ ...interviewForm, interview_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <input value={interviewForm.company_client} onChange={(e) => setInterviewForm({ ...interviewForm, company_client: e.target.value })} placeholder="Client" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <input value={interviewForm.poc_name} onChange={(e) => setInterviewForm({ ...interviewForm, poc_name: e.target.value })} placeholder="POC" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
               </>
             ) : (
               <>
-                <input type="date" required value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-stone-300" />
-                <textarea rows={6} required value={bulkText} onChange={(e) => setBulkText(e.target.value)} placeholder="MANJUR - Amazon&#10;Rahul - Oracle - 2026-12-22" className="w-full px-3 py-2 rounded-xl border border-stone-300" />
+                <input type="date" required value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                <textarea rows={6} required value={bulkText} onChange={(e) => setBulkText(e.target.value)} placeholder="MANJUR - Amazon&#10;Rahul - Oracle - 2026-12-22" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
               </>
             )}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setInterviewModalOpen(false)} className="px-3 py-1.5 rounded-xl border border-stone-300">Cancel</button>
-              <button type="submit" disabled={savingInterview} className="px-4 py-1.5 rounded-xl bg-teal-600 text-white font-semibold">{savingInterview ? 'Saving...' : 'Save to Date Filter'}</button>
+              <button type="button" onClick={() => setInterviewModalOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300">Cancel</button>
+              <button type="submit" disabled={savingInterview} className="px-4 py-1.5 rounded-lg bg-violet-700 text-white font-semibold">{savingInterview ? 'Saving...' : 'Save to Date Filter'}</button>
             </div>
           </form>
         </div>
@@ -1235,19 +1238,19 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 shadow-2xl text-xs">
             <div className="flex justify-between items-start">
-              <div><h3 className="text-base font-bold">{selectedStudent.candidate_name}</h3><p className="text-stone-500">{selectedStudent.team} · {selectedStudent.applying_mode}</p></div>
+              <div><h3 className="text-base font-bold">{selectedStudent.candidate_name}</h3><p className="text-slate-500">{selectedStudent.team} · {selectedStudent.applying_mode}</p></div>
               <button type="button" onClick={() => setSelectedStudent(null)}><X size={16} /></button>
             </div>
-            <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1">
+            <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1">
               <div>POC: <b>{normalizePoc(selectedStudent.poc_name)}</b></div>
               <div>Applied By: <b>{normalizeEmployee(selectedStudent.applying_employee)}</b></div>
               <div>Status: <b>{selectedStudent.active_status}</b></div>
             </div>
             {!isViewer && (
               <div className="flex gap-2 flex-wrap">
-                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openEditStudentModal(s, e); }} className="px-3 py-1.5 rounded-xl border border-stone-300">Edit / Add-Replace POC</button>
-                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openOfferModal(s, e); }} className="px-3 py-1.5 rounded-xl bg-teal-600 text-white">Mark Offer</button>
-                <button type="button" onClick={() => { const s = selectedStudent; setSelectedStudent(null); openInterviewModal(s, 'single'); }} className="px-3 py-1.5 rounded-xl bg-sky-600 text-white">+ Interview</button>
+                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openEditStudentModal(s, e); }} className="px-3 py-1.5 rounded-lg border border-slate-300">Edit / Add-Replace POC</button>
+                <button type="button" onClick={(e) => { const s = selectedStudent; setSelectedStudent(null); openOfferModal(s, e); }} className="px-3 py-1.5 rounded-lg bg-violet-700 text-white">Mark Offer</button>
+                <button type="button" onClick={() => { const s = selectedStudent; setSelectedStudent(null); openInterviewModal(s, 'single'); }} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white">+ Interview</button>
               </div>
             )}
           </div>
