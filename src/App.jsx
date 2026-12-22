@@ -24,6 +24,8 @@ import {
   ChevronLeft,
   ChevronRight,
   UserPlus,
+  MessageSquarePlus,
+  Sparkles,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -44,7 +46,7 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const adminCreateUserUrl = import.meta.env.VITE_ADMIN_CREATE_USER_URL || '';
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
+const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const CHART_COLORS = ['#7c3aed', '#d946ef', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1'];
 const PAGE_SIZE = 24;
 
@@ -73,9 +75,7 @@ function exportToCSV(rows, filename = 'us_candidates_export.csv') {
   const csvContent = [
     headers.join(','),
     ...rows.map((row) =>
-      headers
-        .map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`)
-        .join(',')
+      headers.map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
     ),
   ].join('\n');
 
@@ -88,6 +88,23 @@ function exportToCSV(rows, filename = 'us_candidates_export.csv') {
   URL.revokeObjectURL(url);
 }
 
+function parseWhatsAppLines(rawText, defaultDate) {
+  return rawText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const dateMatch = line.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      const interview_date = dateMatch ? dateMatch[1] : defaultDate;
+      const parts = line.split(/[-|–—]/).map((p) => p.trim()).filter(Boolean);
+      return {
+        candidate_name: parts[0] || line,
+        company_client: parts[1] || 'WhatsApp Import',
+        interview_date,
+      };
+    });
+}
+
 const emptyStudentForm = {
   id: null,
   s_no: null,
@@ -96,6 +113,8 @@ const emptyStudentForm = {
   applying_mode: 'Auto-Apply',
   poc_name: 'Pending Assignment',
   applying_employee: '',
+  country: '',
+  domain: '',
   visa_type: '',
   active_status: 'Active',
   reason_remarks: '',
@@ -107,7 +126,7 @@ export default function App() {
   // Auth state
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [authMode, setAuthMode] = useState('otp'); // 'otp' | 'password' | 'signup'
+  const [authMode, setAuthMode] = useState('otp');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -124,6 +143,7 @@ export default function App() {
   const [candidates, setCandidates] = useState([]);
   const [interviews, setInterviews] = useState([]);
   const [offers, setOffers] = useState([]);
+  const [pocHistory, setPocHistory] = useState([]);
   const [activityLogs, setActivityLogs] = useState([]);
   const [profilesList, setProfilesList] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
@@ -144,18 +164,26 @@ export default function App() {
   const [pocFilter, setPocFilter] = useState('ALL');
   const [employeeFilter, setEmployeeFilter] = useState('ALL');
 
+  // Bulk WhatsApp state
+  const [bulkDate, setBulkDate] = useState(todayIST);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkPreview, setBulkPreview] = useState([]);
+  const [insertingBulk, setInsertingBulk] = useState(false);
+
+  // Pulse AI drawer
+  const [pulseOpen, setPulseOpen] = useState(false);
+  const [pulseQuery, setPulseQuery] = useState('');
+  const [pulseAnswer, setPulseAnswer] = useState(
+    'Ask about POC counts, Uday vs Sandeep team, applying employees, or month/day interviews.'
+  );
+
   // Modals
   const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [studentForm, setStudentForm] = useState(emptyStudentForm);
   const [savingStudent, setSavingStudent] = useState(false);
 
   const [offerModalStudent, setOfferModalStudent] = useState(null);
-  const [offerForm, setOfferForm] = useState({
-    status: 'Offered',
-    company_client: '',
-    role_title: '',
-    notes: '',
-  });
+  const [offerForm, setOfferForm] = useState({ status: 'Offered', company_client: '', role_title: '', notes: '' });
   const [savingOffer, setSavingOffer] = useState(false);
 
   const [interviewModalOpen, setInterviewModalOpen] = useState(false);
@@ -175,7 +203,7 @@ export default function App() {
 
   const [selectedStudent, setSelectedStudent] = useState(null);
 
-  // Admin user creation (hidden by default via false &&)
+  // Admin user creation (hidden via false &&)
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
@@ -211,14 +239,12 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // 10-minute auto-logout hook
   useEffect(() => {
     if (!session?.user) return;
     const loginStampKey = `tracker_login_at_${session.user.id}`;
     if (!sessionStorage.getItem(loginStampKey)) {
       sessionStorage.setItem(loginStampKey, String(Date.now()));
     }
-
     let timeoutId;
     const forceLogout = async () => {
       sessionStorage.removeItem(loginStampKey);
@@ -227,18 +253,15 @@ export default function App() {
       setProfile(null);
       setAuthMsg('Session expired after 10 minutes. Please sign in again.');
     };
-
     const resetTimer = () => {
       clearTimeout(timeoutId);
       const startedAt = Number(sessionStorage.getItem(loginStampKey) || Date.now());
       const remaining = Math.min(IDLE_TIMEOUT_MS, Math.max(0, startedAt + IDLE_TIMEOUT_MS - Date.now()));
       timeoutId = setTimeout(forceLogout, remaining);
     };
-
     const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
     events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
     resetTimer();
-
     return () => {
       clearTimeout(timeoutId);
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
@@ -271,20 +294,31 @@ export default function App() {
         action,
         details,
       });
-    } catch {
-      // Non-blocking if RLS differs
-    }
+    } catch {}
+  }
+
+  async function logPocChange(candidate, oldPoc, newPoc) {
+    try {
+      await supabase.from('poc_history').insert({
+        candidate_id: candidate.id || null,
+        candidate_name: candidate.candidate_name,
+        old_poc: oldPoc || 'Pending Assignment',
+        new_poc: newPoc || 'Pending Assignment',
+        changed_by: session?.user?.email || 'admin',
+      });
+    } catch {}
   }
 
   async function fetchAllData(user) {
     setDataLoading(true);
     setDataError('');
     try {
-      const [profRes, candRes, intRes, offRes, logRes, allProfRes] = await Promise.all([
+      const [profRes, candRes, intRes, offRes, histRes, logRes, allProfRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
         supabase.from('candidates').select('*').order('s_no', { ascending: true }),
-        supabase.from('interviews').select('*').order('created_at', { ascending: false }).limit(1000),
+        supabase.from('interviews').select('*').order('created_at', { ascending: false }).limit(2000),
         supabase.from('offers').select('*').order('created_at', { ascending: false }).limit(500),
+        supabase.from('poc_history').select('*').order('changed_at', { ascending: false }).limit(300),
         supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       ]);
@@ -293,6 +327,7 @@ export default function App() {
       setCandidates(candRes.data || []);
       setInterviews(intRes.data || []);
       setOffers(offRes.data || []);
+      if (!histRes.error) setPocHistory(histRes.data || []);
       setActivityLogs(logRes.data || []);
       if (!allProfRes.error) setProfilesList(allProfRes.data || []);
     } catch (err) {
@@ -365,10 +400,7 @@ export default function App() {
         email: email.trim(),
         password,
         options: {
-          data: {
-            full_name: fullName.trim() || email.trim().split('@')[0],
-            role: 'viewer',
-          },
+          data: { full_name: fullName.trim() || email.trim().split('@')[0], role: 'viewer' },
         },
       });
       if (error) throw error;
@@ -381,7 +413,6 @@ export default function App() {
     }
   }
 
-  // Student CRUD
   function openAddStudentModal() {
     if (isViewer) return;
     const nextSNo = candidates.reduce((m, c) => Math.max(m, Number(c.s_no) || 0), 0) + 1;
@@ -400,6 +431,8 @@ export default function App() {
       applying_mode: student.applying_mode || 'Auto-Apply',
       poc_name: student.poc_name || 'Pending Assignment',
       applying_employee: student.applying_employee || '',
+      country: student.country || '',
+      domain: student.domain || '',
       visa_type: student.visa_type || '',
       active_status: student.active_status || 'Active',
       reason_remarks: student.reason_remarks || '',
@@ -413,19 +446,26 @@ export default function App() {
     setSavingStudent(true);
     setDataError('');
     try {
+      const nextPoc = studentForm.poc_name === 'Pending Assignment' ? null : studentForm.poc_name;
       const payload = {
         candidate_name: studentForm.candidate_name.trim(),
         team: studentForm.team,
         applying_mode: studentForm.applying_mode,
-        poc_name: studentForm.poc_name === 'Pending Assignment' ? null : studentForm.poc_name,
+        poc_name: nextPoc,
         applying_employee: studentForm.applying_employee.trim() || null,
+        country: studentForm.country.trim() || null,
+        domain: studentForm.domain.trim() || null,
         visa_type: studentForm.visa_type.trim() || null,
         active_status: studentForm.active_status,
         reason_remarks: studentForm.reason_remarks.trim() || null,
       };
       if (studentForm.id) {
+        const prev = candidates.find((c) => c.id === studentForm.id);
         const { error } = await supabase.from('candidates').update(payload).eq('id', studentForm.id);
         if (error) throw error;
+        if ((prev?.poc_name || null) !== (nextPoc || null)) {
+          await logPocChange(payload, prev?.poc_name, nextPoc);
+        }
         await logActivity('student_updated', `Updated student ${payload.candidate_name}`);
         showToast(`Updated ${payload.candidate_name}`);
       } else {
@@ -452,26 +492,17 @@ export default function App() {
     const prevStatus = student.active_status || 'Active';
     if (prevStatus === nextStatus) return;
 
-    const { error } = await supabase
-      .from('candidates')
-      .update({ active_status: nextStatus })
-      .eq('id', student.id);
-    if (error) {
-      setDataError(error.message);
-      return;
-    }
-    setCandidates((prev) =>
-      prev.map((c) => (c.id === student.id ? { ...c, active_status: nextStatus } : c))
-    );
+    const { error } = await supabase.from('candidates').update({ active_status: nextStatus }).eq('id', student.id);
+    if (error) return setDataError(error.message);
+
+    setCandidates((prev) => prev.map((c) => (c.id === student.id ? { ...c, active_status: nextStatus } : c)));
     await logActivity('status_changed', `${student.candidate_name}: ${prevStatus} -> ${nextStatus}`);
 
     showUndoToast({
       message: `Updated ${student.candidate_name} Status to ${nextStatus}`,
       onUndo: async () => {
         await supabase.from('candidates').update({ active_status: prevStatus }).eq('id', student.id);
-        setCandidates((prev) =>
-          prev.map((c) => (c.id === student.id ? { ...c, active_status: prevStatus } : c))
-        );
+        setCandidates((prev) => prev.map((c) => (c.id === student.id ? { ...c, active_status: prevStatus } : c)));
         await logActivity('status_reverted', `Reverted ${student.candidate_name} Status to ${prevStatus}`);
         showToast(`Reverted ${student.candidate_name} Status to ${prevStatus}`);
       },
@@ -482,9 +513,7 @@ export default function App() {
     if (e) e.stopPropagation();
     if (isViewer) return;
     const existing = offers.find(
-      (o) =>
-        o.candidate_id === student.id ||
-        (o.candidate_name || '').toLowerCase() === (student.candidate_name || '').toLowerCase()
+      (o) => o.candidate_id === student.id || (o.candidate_name || '').toLowerCase() === (student.candidate_name || '').toLowerCase()
     );
     setOfferModalStudent(student);
     setOfferForm({
@@ -502,9 +531,7 @@ export default function App() {
     try {
       const student = offerModalStudent;
       const existing = offers.find(
-        (o) =>
-          o.candidate_id === student.id ||
-          (o.candidate_name || '').toLowerCase() === (student.candidate_name || '').toLowerCase()
+        (o) => o.candidate_id === student.id || (o.candidate_name || '').toLowerCase() === (student.candidate_name || '').toLowerCase()
       );
       const prevStatus = existing?.status || 'None';
       let savedId = existing?.id;
@@ -556,8 +583,6 @@ export default function App() {
           showToast(`Reverted ${student.candidate_name} Offer Status to ${prevStatus}`);
         },
       });
-    } catch (err) {
-      setDataError(err.message || 'Failed to update offer.');
     } finally {
       setSavingOffer(false);
     }
@@ -596,6 +621,31 @@ export default function App() {
       showToast(`Added interview for ${interviewForm.candidate_name}`);
     } finally {
       setSavingInterview(false);
+    }
+  }
+
+  async function handleBulkWhatsAppInsert() {
+    if (!isSuperAdmin) return showToast('Only super_admin can bulk insert.');
+    if (!bulkPreview.length) return showToast('Click Preview first.');
+    setInsertingBulk(true);
+    try {
+      const rows = bulkPreview.map((r) => ({
+        candidate_name: r.candidate_name,
+        company_client: r.company_client,
+        interview_date: r.interview_date || bulkDate || todayIST,
+        status: 'Scheduled',
+      }));
+      const { error } = await supabase.from('interviews').insert(rows);
+      if (error) throw error;
+      await logActivity('bulk_whatsapp_insert', `Inserted ${rows.length} interviews`);
+      setBulkText('');
+      setBulkPreview([]);
+      await fetchAllData(session.user);
+      showToast(`Inserted ${rows.length} interviews.`);
+    } catch (err) {
+      setDataError(err.message);
+    } finally {
+      setInsertingBulk(false);
     }
   }
 
@@ -718,6 +768,17 @@ export default function App() {
     };
   }, [candidates, offers, interviews, todayIST]);
 
+  const interviewsByName = useMemo(() => {
+    const map = {};
+    interviews.forEach((item) => {
+      const key = (item.candidate_name || '').trim().toLowerCase();
+      if (!key) return;
+      if (!map[key]) map[key] = [];
+      if (item.interview_date) map[key].push(item.interview_date);
+    });
+    return map;
+  }, [interviews]);
+
   const pocOptions = useMemo(() => {
     const s = new Set(candidates.map((c) => (c.poc_name || '').trim()).filter((p) => p && p !== 'Pending Assignment'));
     return Array.from(s).sort();
@@ -772,7 +833,12 @@ export default function App() {
         if (poc && poc !== 'pending assignment') return false;
       }
       if (!q) return true;
-      return (c.candidate_name || '').toLowerCase().includes(q) || (c.poc_name || '').toLowerCase().includes(q);
+      return (
+        (c.candidate_name || '').toLowerCase().includes(q) ||
+        (c.poc_name || '').toLowerCase().includes(q) ||
+        (c.domain || '').toLowerCase().includes(q) ||
+        (c.country || '').toLowerCase().includes(q)
+      );
     });
   }, [candidates, searchQuery, teamFilter, modeFilter, statusFilter, pendingOnly]);
 
@@ -791,6 +857,31 @@ export default function App() {
       return true;
     });
   }, [interviews, showAllDaysInterviews, interviewDayFilter, pocFilter, employeeFilter]);
+
+  function runPulseQuery() {
+    const q = pulseQuery.trim().toLowerCase();
+    if (!q) return;
+    if (q.includes('team') || q.includes('uday') || q.includes('sandeep')) {
+      const lead = metrics.udayTotal === metrics.sandeepTotal ? 'Tie' : metrics.udayTotal > metrics.sandeepTotal ? 'Uday Team' : 'Sandeep Team';
+      setPulseAnswer(`Uday: ${metrics.udayTotal} | Sandeep: ${metrics.sandeepTotal} | Leading: ${lead}.`);
+      return;
+    }
+    if (q.includes('today')) {
+      setPulseAnswer(`Today (${todayIST}) interviews: ${metrics.todayInterviewCount}.`);
+      return;
+    }
+    if (q.includes('month')) {
+      const map = {};
+      interviews.forEach((i) => {
+        const m = (i.interview_date || '').slice(0, 7) || 'Unknown';
+        map[m] = (map[m] || 0) + 1;
+      });
+      const summary = Object.entries(map).slice(0, 5).map(([k, v]) => `${k}: ${v}`).join(' · ');
+      setPulseAnswer(summary || 'No monthly interview data.');
+      return;
+    }
+    setPulseAnswer(`Students: ${metrics.totalStudents} (${metrics.activeCount} Active), Interviews: ${interviews.length}, Offers: ${metrics.totalOffers}, POCs: ${metrics.pocCount}.`);
+  }
 
   if (authLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-gray-950 text-zinc-200">Loading...</div>;
@@ -817,15 +908,8 @@ export default function App() {
               <button
                 key={m}
                 type="button"
-                onClick={() => {
-                  setAuthMode(m);
-                  setOtpStep(false);
-                  setAuthErr('');
-                  setAuthMsg('');
-                }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-md ${
-                  authMode === m ? 'bg-white shadow-sm' : 'text-zinc-600'
-                }`}
+                onClick={() => { setAuthMode(m); setOtpStep(false); setAuthErr(''); setAuthMsg(''); }}
+                className={`flex-1 py-2 text-xs font-semibold rounded-md ${authMode === m ? 'bg-white shadow-sm' : 'text-zinc-600'}`}
               >
                 {m === 'signup' ? 'Sign Up (Viewer)' : m === 'otp' ? 'Email OTP' : 'Password'}
               </button>
@@ -834,25 +918,8 @@ export default function App() {
 
           {authMode === 'otp' && (
             <form onSubmit={otpStep ? handleVerifyOtp : handleOtpLogin} className="space-y-4">
-              <input
-                type="email"
-                required
-                disabled={otpStep}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Work email"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm disabled:bg-zinc-100"
-              />
-              {otpStep && (
-                <input
-                  type="text"
-                  required
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder="6-digit OTP"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm tracking-widest"
-                />
-              )}
+              <input type="email" required disabled={otpStep} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Work email" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm disabled:bg-zinc-100" />
+              {otpStep && <input type="text" required value={otpCode} onChange={(e) => setOtpCode(e.target.value)} placeholder="6-digit OTP" className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 text-sm tracking-widest" />}
               <button type="submit" disabled={submittingAuth} className="w-full py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm font-medium">
                 {submittingAuth ? 'Please wait...' : otpStep ? 'Verify OTP' : 'Send Email OTP'}
               </button>
@@ -894,6 +961,8 @@ export default function App() {
     { id: 'employees', label: 'Applied By', icon: Briefcase },
     { id: 'interviews', label: `Interviews (${interviews.length})`, icon: CalendarCheck },
     { id: 'offers', label: `Offers (${offers.length})`, icon: Award },
+    { id: 'poc_history', label: `POC History (${pocHistory.length})`, icon: History },
+    ...(isSuperAdmin ? [{ id: 'bulk_whatsapp', label: 'Bulk WhatsApp', icon: MessageSquarePlus }] : []),
     { id: 'logs', label: 'Activity Logs', icon: History },
     ...(isSuperAdmin ? [{ id: 'users', label: 'Users & Accounts', icon: UserCog }] : []),
   ];
@@ -969,7 +1038,7 @@ export default function App() {
           <div className="flex items-center gap-3 min-w-0">
             <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden p-1.5 rounded-md border border-zinc-200"><Menu size={18} /></button>
             <div className="min-w-0">
-              <h1 className="text-lg font-bold text-zinc-900 capitalize truncate">{activeTab}</h1>
+              <h1 className="text-lg font-bold text-zinc-900 capitalize truncate">{activeTab.replace('_', ' ')}</h1>
               <p className="text-xs text-zinc-500 truncate">
                 Active Students &amp; Offers Overview ({metrics.activeCount} Active · {metrics.totalOffers} Offers)
               </p>
@@ -1097,7 +1166,7 @@ export default function App() {
                 <div className="flex flex-wrap gap-3 items-center">
                   <div className="relative flex-1 min-w-[220px]">
                     <Search size={15} className="absolute left-3 top-2.5 text-zinc-400" />
-                    <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search..." className="w-full pl-9 pr-3 py-2 rounded-lg border border-zinc-300 text-sm" />
+                    <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search name, POC, domain, country..." className="w-full pl-9 pr-3 py-2 rounded-lg border border-zinc-300 text-sm" />
                   </div>
                   <button type="button" onClick={() => setPendingOnly((p) => !p)} className={`px-3 py-2 rounded-lg border text-xs font-medium ${pendingOnly ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-zinc-300 text-zinc-700'}`}>
                     Pending Assignment
@@ -1120,6 +1189,7 @@ export default function App() {
                     const currentStatus = c.active_status || 'Active';
                     const nextStatus = STATUS_OPTIONS[(STATUS_OPTIONS.indexOf(currentStatus) + 1) % STATUS_OPTIONS.length] || 'Active';
                     const offer = offerByStudentKey[`id:${c.id}`] || offerByStudentKey[`name:${(c.candidate_name || '').toLowerCase()}`];
+                    const dates = interviewsByName[(c.candidate_name || '').trim().toLowerCase()] || [];
                     return (
                       <div key={c.id || idx} onClick={() => setSelectedStudent(c)} className="cursor-pointer bg-white rounded-xl p-4 border border-zinc-200 hover:border-fuchsia-400 transition flex flex-col justify-between gap-3">
                         <div className="space-y-1.5">
@@ -1142,14 +1212,19 @@ export default function App() {
                             </div>
                           </div>
                           <div className="text-xs font-medium text-zinc-600">{c.team || 'Unassigned'} · {c.applying_mode || 'Unassigned'}</div>
-                          <div className="text-xs text-zinc-700">
+                          <div className="text-xs text-zinc-500">
+                            {[c.country, c.domain].filter(Boolean).join(' · ') || 'Domain / Country pending'}
+                          </div>
+                          <div className="text-xs text-zinc-700 flex flex-wrap gap-1.5">
                             <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-800 font-medium">{pocLabel}</span>
-                            {offer?.status && <span className="ml-2 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">Offer: {offer.status}</span>}
+                            {offer?.status && <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">Offer: {offer.status}</span>}
                           </div>
                         </div>
-                        <div className="pt-2 border-t border-zinc-100 flex items-center justify-between">
-                          <span className="text-[11px] text-zinc-400">Click for details</span>
-                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="px-2.5 py-1 rounded-lg bg-fuchsia-50 text-fuchsia-800 text-xs font-semibold disabled:opacity-50">
+                        <div className="pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-zinc-500 truncate">
+                            Interviews: <strong>{dates.length}</strong>{dates.length ? ` (${dates.slice(0, 2).join(', ')})` : ''}
+                          </span>
+                          <button type="button" disabled={isViewer} onClick={(e) => openOfferModal(c, e)} className="px-2.5 py-1 rounded-lg bg-fuchsia-50 text-fuchsia-800 text-xs font-semibold disabled:opacity-50 shrink-0">
                             [Mark Offer]
                           </button>
                         </div>
@@ -1252,6 +1327,59 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === 'poc_history' && (
+            <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-zinc-100 text-zinc-700"><tr><th className="px-4 py-3">Candidate</th><th className="px-4 py-3">Old POC</th><th className="px-4 py-3">New POC</th><th className="px-4 py-3">Changed By</th><th className="px-4 py-3">Time</th></tr></thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {pocHistory.map((h, i) => (
+                    <tr key={h.id || i}>
+                      <td className="px-4 py-2.5 font-medium">{h.candidate_name}</td>
+                      <td className="px-4 py-2.5 text-xs">{h.old_poc || '-'}</td>
+                      <td className="px-4 py-2.5 text-xs font-semibold text-violet-700">{h.new_poc || '-'}</td>
+                      <td className="px-4 py-2.5 text-xs">{h.changed_by || '-'}</td>
+                      <td className="px-4 py-2.5 text-xs">{h.changed_at ? String(h.changed_at).slice(0, 16) : '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === 'bulk_whatsapp' && isSuperAdmin && (
+            <div className="bg-white p-5 rounded-xl border border-zinc-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-bold">Bulk WhatsApp Interview Paste</h3>
+                <input type="date" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} className="px-3 py-1.5 rounded-lg border border-zinc-300 text-xs" />
+              </div>
+              <textarea
+                rows={7}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder="Paste lines like: Rahul Sharma - Amazon - 2026-12-22"
+                className="w-full p-3 rounded-lg border border-zinc-300 text-sm"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setBulkPreview(parseWhatsAppLines(bulkText, bulkDate))} className="px-4 py-2 rounded-lg border border-zinc-300 text-xs font-semibold">
+                  Preview ({parseWhatsAppLines(bulkText, bulkDate).length})
+                </button>
+                <button type="button" disabled={insertingBulk || !bulkPreview.length} onClick={handleBulkWhatsAppInsert} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold disabled:opacity-50">
+                  {insertingBulk ? 'Inserting...' : 'Batch Insert Interviews'}
+                </button>
+              </div>
+              {bulkPreview.length > 0 && (
+                <div className="border border-zinc-200 rounded-lg overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-zinc-100"><tr><th className="px-3 py-2">Candidate</th><th className="px-3 py-2">Client</th><th className="px-3 py-2">Date</th></tr></thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {bulkPreview.map((r, i) => <tr key={i}><td className="px-3 py-2">{r.candidate_name}</td><td className="px-3 py-2">{r.company_client}</td><td className="px-3 py-2">{r.interview_date}</td></tr>)}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === 'logs' && (
             <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
               <table className="w-full text-sm text-left">
@@ -1314,6 +1442,35 @@ export default function App() {
         </main>
       </div>
 
+      {/* Pulse AI floating assistant */}
+      <button
+        type="button"
+        onClick={() => setPulseOpen((v) => !v)}
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-semibold shadow-xl"
+      >
+        <Sparkles size={15} /> Pulse AI
+      </button>
+
+      {pulseOpen && (
+        <div className="fixed bottom-20 right-5 z-40 w-80 bg-white rounded-2xl border border-zinc-200 shadow-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-zinc-900">Pulse AI</span>
+            <button type="button" onClick={() => setPulseOpen(false)}><X size={15} /></button>
+          </div>
+          <p className="text-xs text-zinc-700 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200">{pulseAnswer}</p>
+          <div className="flex gap-2">
+            <input
+              value={pulseQuery}
+              onChange={(e) => setPulseQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && runPulseQuery()}
+              placeholder="Ask team / today / month..."
+              className="flex-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs"
+            />
+            <button type="button" onClick={runPulseQuery} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold">Go</button>
+          </div>
+        </div>
+      )}
+
       {studentModalOpen && !isViewer && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={handleSaveStudent} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
@@ -1327,6 +1484,10 @@ export default function App() {
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block text-xs font-medium mb-1">Assignment / POC</label><select value={studentForm.poc_name} onChange={(e) => setStudentForm({ ...studentForm, poc_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"><option value="Pending Assignment">Pending Assignment</option><option value="Student Side Applying">Student Side Applying</option>{pocOptions.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
                 <div><label className="block text-xs font-medium mb-1">Status</label><select value={studentForm.active_status} onChange={(e) => setStudentForm({ ...studentForm, active_status: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white">{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input value={studentForm.country} onChange={(e) => setStudentForm({ ...studentForm, country: e.target.value })} placeholder="Country" className="px-3 py-2 rounded-lg border border-zinc-300" />
+                <input value={studentForm.domain} onChange={(e) => setStudentForm({ ...studentForm, domain: e.target.value })} placeholder="Domain" className="px-3 py-2 rounded-lg border border-zinc-300" />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
